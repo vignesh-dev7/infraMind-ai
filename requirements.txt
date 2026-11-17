@@ -1,0 +1,11 @@
+
+fastapi
+uvicorn[standard]
+kubernetes
+langgraph
+langchain
+langchain-openai
+pydantic
+pydantic-settings
+python-dotenv
+httpx
