@@ -17,6 +17,7 @@ from app.tools.kubernetes.metrics import (
     get_pod_resource_config_analysis,
     get_resource_optimization_recommendations
 )
+from app.api.chat import router as chat_router
 
 import logging
 
@@ -25,6 +26,12 @@ app = FastAPI(
     title="InfraMind AI",
     description="AI-powered Kubernetes Operations Copilot",
     version="0.1.0",
+)
+
+app.include_router(
+    chat_router,
+    prefix="/api/v1",
+    tags=["AI Chat"],
 )
 
 

@@ -5,6 +5,8 @@ kubernetes
 langgraph
 langchain
 langchain-openai
+langchain-google-genai
+langgraph-checkpoint-sqlite
 pydantic
 pydantic-settings
 python-dotenv

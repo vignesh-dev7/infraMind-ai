@@ -1,3 +1,8 @@
+import sqlite3
+from pathlib import Path
+from langgraph.checkpoint.sqlite import SqliteSaver
+
+
 from langgraph.graph import StateGraph, START, END
 from langgraph.prebuilt import ToolNode, tools_condition
 
@@ -74,6 +79,18 @@ def process_query(state: AgentState):
 
     return updates
 
+CHECKPOINT_DB_PATH = Path(__file__).resolve().parents[2] / "inframind_checkpoints.sqlite"
+
+sqlite_conn = sqlite3.connect(
+    str(CHECKPOINT_DB_PATH),
+    check_same_thread=False,
+    timeout=30,
+)
+
+checkpointer = SqliteSaver(sqlite_conn)
+checkpointer.setup()
+
+
 
 def build_agent_graph():
     """
@@ -98,9 +115,7 @@ def build_agent_graph():
 
     graph.add_edge("tools", "process_query")
 
-    graph.add_edge("process_query", END)
-
-    return graph.compile()
+    return graph.compile(checkpointer=checkpointer)
 
 
 agent_graph = build_agent_graph()
