@@ -18,6 +18,8 @@ from app.tools.kubernetes.metrics import (
     get_resource_optimization_recommendations
 )
 from app.api.chat import router as chat_router
+from app.api.conversations import router as conversations_router
+
 
 import logging
 
@@ -34,6 +36,11 @@ app.include_router(
     tags=["AI Chat"],
 )
 
+app.include_router(
+    conversations_router,
+    prefix="/api/v1",
+    tags=["Conversations"],
+)
 
 @app.get("/")
 async def root():
