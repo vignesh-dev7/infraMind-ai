@@ -6,6 +6,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.agents.graph import agent_graph
+from app.persistence.conversation_store import conversation_store
+
+from app.agents.graph import agent_graph
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -56,6 +59,13 @@ def chat(request: ChatRequest):
             raise HTTPException(
                 status_code=502,
                 detail="The AI agent did not generate a response",
+            )
+
+        try:
+            conversation_store.touch(session_id, request.message)
+        except Exception:
+            logger.exception(
+                "Failed to update conversation metadata for session %s", session_id
             )
 
         return ChatResponse(
