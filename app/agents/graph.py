@@ -1,8 +1,5 @@
-import sqlite3
-from pathlib import Path
-from langgraph.checkpoint.sqlite import SqliteSaver
 
-
+from app.persistence.checkpoint import checkpointer
 from langgraph.graph import StateGraph, START, END
 from langgraph.prebuilt import ToolNode, tools_condition
 
@@ -78,17 +75,6 @@ def process_query(state: AgentState):
         updates["response"] = response.text
 
     return updates
-
-CHECKPOINT_DB_PATH = Path(__file__).resolve().parents[2] / "inframind_checkpoints.sqlite"
-
-sqlite_conn = sqlite3.connect(
-    str(CHECKPOINT_DB_PATH),
-    check_same_thread=False,
-    timeout=30,
-)
-
-checkpointer = SqliteSaver(sqlite_conn)
-checkpointer.setup()
 
 
 
