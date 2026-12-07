@@ -1,1300 +1,880 @@
 # InfraMind AI
-## Architecture, System Design & Technical Blueprint
+## Project Progress & Development Continuity
 
-**Document Type:** Technical Architecture & Design Specification  
+**Document Type:** Development Handover and Progress Tracker  
 **Project:** InfraMind AI  
-**Status:** Architecture in Development  
-**Last Updated:** 3 December 2026
+**Last Updated:** 7 December 2026  
+**Current Phase:** Phase 4: RAG Foundation  
+**Current Status:** Active Development (Phase 4, Step 4 next)
 
 ---
 
-# 1. Project Overview
+# 1. Purpose
 
-## 1.1 What is InfraMind AI?
+This document maintains the current development state of InfraMind AI.
 
-InfraMind AI is an AI-powered, provider-independent Kubernetes Operations and Troubleshooting Copilot.
+It records:
 
-Its primary purpose is to help DevOps engineers, developers, platform engineers and administrators understand, monitor, analyze and troubleshoot Kubernetes environments using natural-language interactions.
+- What has been implemented.
+- What has been tested.
+- Current repository structure.
+- Current technology and configuration.
+- Technical decisions made during development.
+- Pending implementation tasks.
+- Known issues.
+- The exact next development step.
 
-Instead of manually executing multiple Kubernetes commands, inspecting logs, checking events and searching documentation, users should be able to ask questions in natural language.
+This document is intended to be understood by any AI assistant, coding agent, developer or engineering team.
 
-Examples:
+It is not tied to a particular AI model or development platform.
 
-- Is my Kubernetes cluster healthy?
-- Which nodes are experiencing high CPU utilization?
-- Why is my application pod restarting?
-- Which deployments have unavailable replicas?
-- Show me pods consuming high memory.
-- Why is a pod stuck in Pending state?
-- What caused this CrashLoopBackOff?
-- Are there any resource allocation issues?
-- What is the recommended solution for this Kubernetes event?
+The actual Git repository is the source of truth for code. This document is the source of truth for development context and progress.
 
-InfraMind AI should collect actual operational information from the Kubernetes environment, analyze it and provide contextual explanations and recommendations.
-
-The long-term objective is to evolve InfraMind AI into an intelligent Kubernetes operations assistant that combines:
-
-1. Live Kubernetes cluster intelligence.
-2. AI-powered reasoning.
-3. Documentation-based knowledge retrieval.
-4. Troubleshooting recommendations.
-5. Resource and health analysis.
-6. Multi-cluster and multi-provider support.
-7. Controlled operational automation.
+Permanent design lives in `docs/INFRA_MIND_ARCHITECTURE.md`. Do not copy the architecture document into this file (this happened by mistake in commit `f8c4013` "Docs: Phase 3 complete" and was reverted on 7 Dec 2026).
 
 ---
 
-# 2. Vision and Goals
+# 2. Project Reference
 
-## 2.1 Primary Goal
+**Project Name:** InfraMind AI
 
-Build a Kubernetes operations copilot that works across different Kubernetes distributions and deployment environments without requiring provider-specific changes to the core application.
+**Purpose:** AI-powered, provider-independent Kubernetes operations and troubleshooting copilot.
 
-The application should use standard Kubernetes APIs and Kubernetes client libraries wherever possible.
+**Backend:** Python + FastAPI
 
-The same InfraMind AI application should be capable of connecting to:
+**Agent Framework:** LangGraph
 
-- Minikube
-- Kind
-- K3s
-- Self-managed Kubernetes
-- On-premises Kubernetes
-- Amazon EKS
-- Azure AKS
-- Google GKE
-- Other Kubernetes API-compatible distributions
+**LLM Integration:** LangChain
 
-The application must not be tightly coupled to a particular cloud provider.
+**Current LLM Provider:** Google Gemini
 
-## 2.2 Core Design Goals
+**Kubernetes Integration:** Kubernetes Python Client
 
-### Provider Independence
+**Database Layer:** Configurable via `DATABASE_URL` (SQLite in development, PostgreSQL planned for production)
 
-Kubernetes operations must remain independent of the underlying infrastructure provider.
+**Conversation Persistence:** LangGraph checkpointer (SqliteSaver or PostgresSaver, selected by configuration)
 
-For example, retrieving pods should use the standard Kubernetes API regardless of whether the cluster runs on Minikube, EKS, AKS, GKE or an on-premises environment.
+**Conversation Metadata:** SQLAlchemy Core (`conversations` table)
 
-Provider-specific authentication and credential acquisition may differ, but the core Kubernetes operations should remain the same.
+**Vector Database (RAG):** Qdrant, local Docker via `compose.yaml` (Phase 4, in progress)
 
-### Environment Independence
+**Embeddings:** Gemini `gemini-embedding-001`, 768 dimensions, behind a provider-independent factory
 
-The application should support execution in different environments:
+**Future Frontend:** React
 
-- Developer workstation
-- Local Kubernetes cluster
-- Virtual machine
-- Docker container
-- Kubernetes deployment
-- Cloud-hosted infrastructure
-- On-premises infrastructure
+**GitHub Repository (public):**
 
-The application must not assume that it is always running inside Kubernetes.
+https://github.com/vignesh-dev7/infraMind-ai
 
-### AI-Powered Operations
+**Known Development Environment:**
 
-Users should interact with Kubernetes through natural language.
+- OS: Ubuntu 24.04 (WSL)
+- Python: 3.12
+- Kubernetes: Minikube (development)
+- Container Runtime: Docker (`docker.io` from Ubuntu packages)
+- Docker Compose: v2, from Ubuntu package `docker-compose-v2` (`docker compose`, with a space). The old v1 `docker-compose` was removed; it does not support the `name:` key in `compose.yaml`.
+- Virtual Environment: venv
 
-The LLM should understand the user's intent, select relevant tools, interpret returned operational data and generate useful explanations.
+The knowledge base environment documents (`knowledge/environment/`) were collected from a separate cluster: single-node K3s `v1.25.6+k3s1` (snapshot 7 Dec 2026), collected with the read-only tooling in `knowledge-tools/`.
 
-### Knowledge-Augmented Troubleshooting
+**Current Project Path:**
 
-InfraMind AI should combine live cluster information with technical knowledge from:
+`/home/vigneshp/infraMind-ai`
 
-- Kubernetes documentation
-- Internal troubleshooting guides
-- Operational runbooks
-- Platform documentation
-- Product-specific documentation
-- Engineering knowledge bases
+Verify the actual current project path before executing commands.
 
-### Extensibility
+**Key Package Versions:**
 
-New Kubernetes tools, LLM providers, embedding models, document sources and infrastructure integrations should be addable without redesigning the entire application.
+| Package | Version | Verified |
+|---|---|---|
+| langgraph | 1.2.22 | 19 Nov 2026 |
+| langgraph-checkpoint-sqlite | 3.1.3 | 19 Nov 2026 |
+| sqlalchemy | >= 2.0 | 19 Nov 2026 |
+| qdrant/qdrant (Docker image) | v1.15.4 (pinned in `compose.yaml`) | 7 Dec 2026 |
+| qdrant-client | unpinned in `requirements.txt` | — |
+| langchain-google-genai | expected 4.x (needed for `output_dimensionality`) | confirm with `pip show` |
 
-### Security
-
-The application should follow least-privilege access principles.
-
-The initial implementation should be read-only.
-
-Any future operation that changes cluster state must require authorization, validation and explicit confirmation.
+`SqliteSaver.delete_thread` availability: verified (`True`).
 
 ---
 
-# 3. High-Level System Architecture
+# 3. Current Development Summary
 
-InfraMind AI consists of the following logical layers:
+Phases 1–3 are complete. The application can:
 
-1. API Layer
-2. Agent Orchestration Layer
-3. LLM Integration Layer
-4. Kubernetes Integration Layer
-5. Knowledge Retrieval Layer
-6. Persistence Layer
-7. Configuration and Security Layer
+1. Connect to a Kubernetes cluster (kubeconfig or in-cluster), with request timeouts.
+2. Retrieve cluster, node, namespace, pod, deployment, service and event information, and pod logs.
+3. Retrieve resource metrics and analyze resource health.
+4. Generate resource recommendations with workload classification.
+5. Answer natural-language questions using Gemini through a LangGraph agent with 12 read-only tools.
+6. Maintain and manage conversations (checkpointing, metadata, conversation API).
+7. Return tool failures to the LLM as structured errors instead of failing the request.
+8. Return HTTP 503 (not 500) when the LLM provider fails.
 
-## 3.1 Architecture Diagram
+Phase 4 (RAG Foundation) is in progress:
 
-```mermaid
-flowchart TB
-    U[User / Developer / DevOps Engineer]
+- Step 1, Qdrant running via Docker Compose and client connection: done.
+- Step 2, RAG configuration and embedding factory: done.
+- Step 3, initial knowledge base (17 Markdown documents): done; architecture documents need corrections (Section 12).
+- Step 4, chunking and ingestion script: **next**.
+- Steps 5–6, retriever and retrieval test: pending.
 
-    UI[Future React UI]
-    API[FastAPI Backend]
+---
 
-    subgraph AGENT["Agent Orchestration"]
-        LG[LangGraph Workflow]
-        STATE[Agent State]
-        ROUTER[Conditional Routing]
-        TOOLS[Tool Execution]
-    end
+# 4. Implemented Features
 
-    subgraph LLM["LLM Integration"]
-        FACTORY[LLM Provider Factory]
-        GEMINI[Google Gemini]
-        OPENAI[OpenAI - Planned]
-        OTHER[Other Providers - Extensible]
-    end
+## 4.1 FastAPI Backend
 
-    subgraph K8S["Kubernetes Integration"]
-        CP[Cluster Connection Provider]
-        CLIENT[Kubernetes Python Client]
-        KT[Kubernetes Operations Tools]
-        CLUSTER[Minikube / Kind / K3s]
-        CLOUD[EKS / AKS / GKE]
-        ONPREM[Self-managed / On-prem]
-    end
+Status: Completed
 
-    subgraph RAG["Knowledge Retrieval"]
-        INGEST[Document Ingestion]
-        CHUNK[Chunking]
-        EMBED[Embedding Model]
-        VECTOR[Qdrant Vector Database]
-        RETRIEVER[Retriever]
-    end
-
-    subgraph STORAGE["Persistence (DATABASE_URL)"]
-        SQLITE[Checkpointer - SQLite / PostgreSQL]
-        META[Conversation Metadata]
-    end
-
-    U --> UI
-    U --> API
-    UI --> API
-    API --> LG
-
-    LG --> STATE
-    STATE --> ROUTER
-    ROUTER --> FACTORY
-    FACTORY --> GEMINI
-    FACTORY --> OPENAI
-    FACTORY --> OTHER
-
-    ROUTER --> TOOLS
-    TOOLS --> KT
-    KT --> CP
-    CP --> CLIENT
-    CLIENT --> CLUSTER
-    CLIENT --> CLOUD
-    CLIENT --> ONPREM
-
-    ROUTER --> RETRIEVER
-    INGEST --> CHUNK
-    CHUNK --> EMBED
-    EMBED --> VECTOR
-    VECTOR --> RETRIEVER
-
-    LG --> SQLITE
-    API --> META
+```bash
+python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-The diagram represents the intended logical architecture. Some components are implemented, while others remain planned.
+Swagger documentation: `http://127.0.0.1:8000/docs`
 
----
+## 4.2 Kubernetes Connection
 
-# 4. Technology Stack
+Status: Implemented (timeouts added 7 Dec 2026)
 
-| Layer | Technology | Purpose | Status |
-|---|---|---|---|
-| Programming Language | Python | Core application | Implemented |
-| API Framework | FastAPI | REST API layer | Implemented |
-| LLM | Google Gemini | Natural-language reasoning | Implemented |
-| LLM Integration | LangChain | LLM and tool integrations | Implemented |
-| Agent Orchestration | LangGraph | Stateful agent workflow | Implemented |
-| Kubernetes Client | Kubernetes Python Client | Cluster communication | Implemented |
-| Conversation Persistence | LangGraph checkpointer (SQLite / PostgreSQL via `DATABASE_URL`) | Conversation state | SQLite implemented; PostgreSQL planned |
-| Database Access | SQLAlchemy Core | Conversation metadata | Implemented |
-| Production Database | PostgreSQL (external service) | Multi-replica persistence | Planned |
-| Vector Database | Qdrant | Semantic document retrieval | Planned |
-| Embeddings | Configurable embedding model | Vector generation | Planned |
-| Frontend | React | Chat interface | Planned |
-| Containerization | Docker | Application packaging | Planned |
-| Deployment | Kubernetes | Application deployment | Planned |
+File: `app/tools/kubernetes/connection.py`
 
-The technology stack should remain modular. New providers and infrastructure integrations should not require changes to unrelated application layers.
+- `KUBERNETES_CONNECTION_MODE`: `auto` (in-cluster, then kubeconfig), `kubeconfig`, `incluster`.
+- Clients are created once and cached (`lru_cache`): CoreV1Api, AppsV1Api, VersionApi, CustomObjectsApi. Restart the app after changing kubeconfig.
+- Every API object is wrapped by `_TimeoutApi`, which adds a default `_request_timeout=(connect, read)` to every call unless the caller passes one. No tool module needed changes.
+- `configuration.retries` limits urllib3 retries (default urllib3 behavior is 3 retries, which multiplied the connect timeout).
+- Settings are read inside `get_kubernetes_clients()`, not at import time, because `main.py` imports the tools before `.env` is loaded.
 
----
-
-# 5. Detailed Component Architecture
-
-## 5.1 API Layer
-
-Technology: FastAPI
-
-Responsibilities:
-
-- Expose REST endpoints.
-- Validate incoming requests.
-- Handle request and response schemas.
-- Manage API-level errors.
-- Invoke the LangGraph agent.
-- Provide Kubernetes operational APIs.
-- Expose chat and conversation management APIs.
-
-The API layer should not contain the core AI reasoning logic or provider-specific Kubernetes operations.
-
-It should delegate responsibilities to the appropriate service or agent components.
-
-Expected API groups:
-
-- Application health
-- Cluster health
-- Nodes
-- Namespaces
-- Pods
-- Deployments
-- Services
-- Events
-- Logs
-- Metrics
-- Resource health
-- Recommendations
-- AI chat
-- Conversation management
-
-## 5.2 Agent Orchestration Layer
-
-Technology: LangGraph
-
-LangGraph is responsible for managing the AI agent workflow.
-
-Responsibilities:
-
-- Maintain agent state.
-- Process user queries.
-- Invoke the configured LLM.
-- Determine whether external tools are required.
-- Execute requested tools.
-- Route execution based on model output.
-- Continue processing tool results.
-- Produce the final response.
-- Persist conversation state.
-
-### Agent Workflow
-
-```mermaid
-flowchart TD
-    START([Start])
-    INPUT[Receive User Query]
-    LOAD[Load Conversation State]
-    LLM[Invoke LLM]
-    CHECK{Tool Call Required?}
-    TOOLS[Execute Selected Tools]
-    RESULT[Return Tool Results]
-    RESPONSE[Generate Final Response]
-    END([End])
-
-    START --> INPUT
-    INPUT --> LOAD
-    LOAD --> LLM
-    LLM --> CHECK
-    CHECK -->|Yes| TOOLS
-    TOOLS --> RESULT
-    RESULT --> LLM
-    CHECK -->|No| RESPONSE
-    RESPONSE --> END
-```
-
-### Agent State
-
-The current state includes:
-
-- messages
-- user_query
-- response
-
-The state can be extended when additional workflow requirements arise.
-
-Examples of future state fields:
-
-- retrieved_context
-- selected_cluster
-- tool_execution_status
-- evidence
-- response_sources
-
-Avoid adding state fields without a clear requirement.
-
-### Tool Execution
-
-The LLM should not directly access Kubernetes.
-
-Instead:
-
-1. The LLM identifies the required operation.
-2. It requests an available tool.
-3. LangGraph routes execution to the tool execution node.
-4. The tool communicates with the Kubernetes API.
-5. The result is returned to the agent.
-6. The LLM interprets the result and generates a response.
-
-This separation provides better control over permissions and execution.
-
-Tool failures (cluster unreachable, authentication or authorization errors, missing resources, unavailable metrics) should be returned to the LLM as structured error results, not raised through the graph. A raised exception aborts the request and leaves an unanswered tool call in the conversation state. See Section 12.
-
-## 5.3 LLM Integration Layer
-
-The LLM layer should abstract the underlying language model provider.
-
-Current provider:
-
-- Google Gemini
-
-Potential future providers:
-
-- OpenAI
-- Anthropic
-- Ollama
-- Other compatible model providers
-
-### Provider Factory
-
-A centralized provider factory should initialize the configured model.
-
-Example configuration:
-
-```env
-LLM_PROVIDER=gemini
-LLM_MODEL=gemini-3.5-flash-lite
-```
-
-The provider factory should:
-
-- Read configuration.
-- Initialize the selected provider.
-- Validate required credentials.
-- Return a consistent chat model interface.
-- Support tool calling where available.
-
-Core agent logic should not depend directly on a specific provider implementation.
-
-Message content formats can differ between providers (e.g. plain strings versus lists of content parts). Code that reads stored messages should normalize content rather than assume one format.
-
-## 5.4 Kubernetes Integration Layer
-
-This is one of the most important architectural components.
-
-The Kubernetes integration layer must remain provider-independent.
-
-It should use the official Kubernetes Python client and standard Kubernetes APIs.
-
-### Supported Environments
-
-| Environment | Connection method |
+| Variable | Default |
 |---|---|
-| Minikube | Local kubeconfig |
-| Kind | Local kubeconfig |
-| K3s | Kubeconfig |
-| On-prem Kubernetes | Kubeconfig or in-cluster ServiceAccount |
-| Self-managed Kubernetes | Kubeconfig or in-cluster ServiceAccount |
-| Amazon EKS | EKS-compatible kubeconfig or in-cluster identity |
-| Azure AKS | AKS-compatible kubeconfig or in-cluster identity |
-| Google GKE | GKE-compatible kubeconfig or in-cluster identity |
-
-Cloud-specific credential acquisition may be necessary.
-
-However, once Kubernetes API credentials and configuration are available, the actual cluster operations should use the same standard Kubernetes client interface.
-
-### Connection Provider
-
-The connection layer should abstract cluster authentication and client creation.
-
-Initial supported modes:
-
-1. Local kubeconfig
-2. In-cluster ServiceAccount
-3. Automatic configuration selection
-
-Conceptual implementation:
-
-```python
-class KubernetesConnectionProvider:
-
-    def get_core_api(self):
-        pass
-
-    def get_apps_api(self):
-        pass
-
-    def get_version_api(self):
-        pass
-
-    def get_custom_objects_api(self):
-        pass
-```
-
-This is a conceptual interface, not the exact current implementation.
-
-The connection provider should be responsible for:
-
-- Loading cluster configuration.
-- Initializing Kubernetes API clients.
-- Handling authentication/configuration errors.
-- Managing client reuse.
-- Providing a consistent interface to Kubernetes operations.
-
-### Important Architectural Rule
-
-Avoid writing separate implementations for:
-
-- EKS pod retrieval
-- AKS pod retrieval
-- GKE pod retrieval
-- Minikube pod retrieval
-
-Instead, implement one standard Kubernetes pod retrieval operation and use the connection provider to supply the correct API client.
-
-### Multi-Cluster Support
-
-The long-term design should support multiple Kubernetes clusters.
-
-A user should be able to select a cluster and ask:
-
-- Check the health of production.
-- Compare staging and production.
-- Which cluster has the highest resource consumption?
-- Show unhealthy pods across all connected clusters.
-
-Multi-cluster support requires explicit cluster identity, authentication, authorization and session-to-cluster access control.
-
-It is a future capability, not an assumption of the current single-cluster implementation.
-
-## 5.5 Kubernetes Operations Tools
-
-The Kubernetes tools layer exposes controlled operations to the AI agent.
-
-Current tool categories include:
-
-### Cluster Operations
-
-- Cluster health
-- Kubernetes version
-- Node information
-- Namespace information
-
-### Workload Operations
-
-- Pod listing
-- Pod status
-- Pod logs
-- Deployment information
-- Service information
-- Kubernetes events
-
-### Metrics Operations
-
-- Node CPU usage
-- Node memory usage
-- Pod CPU usage
-- Pod memory usage
-- Namespace resource usage
-
-### Health and Recommendations
-
-- Node health analysis
-- Pod health analysis
-- Resource configuration analysis
-- Resource optimization recommendations
-
-The tools should return structured, predictable results.
-
-Avoid returning unnecessarily large raw Kubernetes objects to the LLM.
-
-Prefer normalized responses containing relevant fields and operational evidence.
-
-Deterministic work such as sorting, ranking and aggregation should be done in the tools, not left to the LLM. For example, a "top pods by CPU" result should arrive already sorted.
-
-## 5.6 Knowledge Retrieval Layer (RAG)
-
-Status: Planned
-
-RAG stands for Retrieval-Augmented Generation.
-
-Its purpose is to provide the LLM with relevant external knowledge before it generates an answer.
-
-InfraMind AI should use RAG for technical knowledge such as:
-
-- Kubernetes documentation
-- Troubleshooting guides
-- Internal runbooks
-- Product documentation
-- Deployment guides
-- Network troubleshooting procedures
-- Storage troubleshooting guides
-- Security and configuration documentation
-
-### RAG Architecture
-
-```mermaid
-flowchart TD
-    DOCS[Documents and Runbooks]
-    EXTRACT[Document Extraction]
-    CLEAN[Text Normalization]
-    CHUNK[Document Chunking]
-    EMBED[Embedding Model]
-    QDRANT[(Qdrant)]
-
-    QUERY[User Question]
-    QUERY_EMBED[Query Embedding]
-    SEARCH[Similarity Search]
-    CONTEXT[Retrieved Context]
-    LLM[LLM]
-
-    DOCS --> EXTRACT
-    EXTRACT --> CLEAN
-    CLEAN --> CHUNK
-    CHUNK --> EMBED
-    EMBED --> QDRANT
-
-    QUERY --> QUERY_EMBED
-    QUERY_EMBED --> SEARCH
-    QDRANT --> SEARCH
-    SEARCH --> CONTEXT
-    CONTEXT --> LLM
-```
-
-### Document Ingestion
-
-The ingestion pipeline should:
-
-1. Accept supported document formats.
-2. Extract document text.
-3. Normalize content.
-4. Split documents into meaningful chunks.
-5. Generate embeddings.
-6. Store vectors and metadata in Qdrant.
-
-### Embeddings
-
-An embedding model converts text into numerical vectors.
-
-These vectors represent semantic characteristics of the content and allow semantically related text to be retrieved.
-
-The embedding model should be configurable and consistent between document ingestion and query retrieval.
-
-### Vector Database
-
-Planned technology: Qdrant.
-
-Responsibilities:
-
-- Store document embeddings.
-- Store document metadata.
-- Perform similarity searches.
-- Support metadata filtering.
-- Return relevant document chunks.
-
-### Retriever
-
-The retriever should:
-
-1. Receive a user question.
-2. Generate a query embedding.
-3. Search Qdrant.
-4. Apply relevant metadata filters.
-5. Retrieve relevant document chunks.
-6. Return context to the agent.
-
-## 5.7 Live Kubernetes Data vs RAG
-
-These two systems have different responsibilities.
-
-| Requirement | Data source |
-|---|---|
-| What is the current pod status? | Kubernetes tools |
-| What is the current node CPU usage? | Kubernetes metrics tools |
-| Why can a pod enter CrashLoopBackOff? | RAG |
-| What does ImagePullBackOff mean? | RAG |
-| What is the recommended troubleshooting procedure? | RAG |
-| Why did this specific pod restart? | Kubernetes tools + RAG |
-| What is the current cluster health? | Kubernetes tools |
-
-The agent should combine both sources when necessary.
-
-Example:
-
-User question:
-
-"Why is my application pod restarting?"
-
-Expected workflow:
-
-1. Identify the namespace and pod.
-2. Retrieve current pod status and restart count.
-3. Retrieve relevant pod events.
-4. Inspect container termination information.
-5. Retrieve relevant troubleshooting documentation.
-6. Combine actual cluster evidence with documented explanations.
-7. Generate a grounded response.
-
-The LLM must not invent live cluster facts from static documentation.
-
-## 5.8 Persistence Layer
-
-All persistence goes through `app/persistence/` and is configured by a single `DATABASE_URL`. Switching backends requires configuration only, not code changes.
-
-| Backend | Use |
-|---|---|
-| SQLite | Development and single-instance deployments |
-| PostgreSQL | Production: multiple replicas, backups, high availability. Provided by the environment (container, in-cluster, RDS, Azure Database, Cloud SQL, on-prem); InfraMind only connects to it. |
-
-SQLite is not suitable for multi-replica deployments: it allows one writer at a time, is lost on ephemeral pod storage and is unsafe on network filesystems.
-
-### Checkpointer
-
-Status: Implemented (SQLite); PostgreSQL untested
-
-- LangGraph `SqliteSaver` or `PostgresSaver`, chosen from `DATABASE_URL`.
-- Stores workflow and conversation state by `thread_id` (= `session_id`).
-- Supports conversation continuation and preserves state across application restarts.
-- Checkpoint data is deleted only through the checkpointer API (`delete_thread`), never by direct SQL.
-
-### Conversation Metadata
+| `KUBERNETES_CONNECT_TIMEOUT` | 5 s |
+| `KUBERNETES_READ_TIMEOUT` | 30 s |
+| `KUBERNETES_MAX_RETRIES` | 1 |
+
+## 4.3 Kubernetes Operations
 
 Status: Implemented
 
-- `conversations` table (SQLAlchemy Core): `session_id`, `title`, `created_at`, `updated_at`.
-- Titles are derived from the first user message without an LLM call; users can rename.
-- Chat updates metadata only after a successful response; a metadata failure does not fail the chat.
-- Clear removes checkpoints and keeps metadata; delete removes both (checkpoints first).
-- Exposed through the Conversation Management API (`/api/v1/conversations`).
+Cluster health, nodes, namespaces, pods, pod logs, deployments, events, services.
 
-Planned: an owner field and ownership checks once authentication exists (Section 9.3).
+## 4.4 Metrics Integration
 
-Important distinction:
+Status: Implemented
 
-Checkpointing is not RAG.
+Node, pod and namespace CPU and memory usage and utilization percentages from Metrics Server (`metrics.k8s.io/v1beta1`). Current values only, no history.
 
-It stores workflow and conversation state, not semantic document knowledge.
+Since 7 Dec 2026, all metrics API calls go through `_list_metrics()` in `app/tools/kubernetes/metrics.py`. A 404 (metrics-server not installed) or 503 (not ready) raises `MetricsUnavailableError`; other errors such as 403 pass through to the general error classifier.
+
+## 4.5 Resource Health and Recommendations
+
+Status: Implemented
+
+Node and pod resource health, request and limit analysis, utilization analysis, optimization recommendations. Workloads are classified by the namespace label `inframind.ai/workload-type` (`system` | `application`), falling back to known system namespace names; everything else is `unknown`.
+
+## 4.6 LangChain Kubernetes Tools
+
+Status: Implemented
+
+12 read-only tools in `app/tools/kubernetes/ai_tools.py`:
+
+1. cluster_health_tool
+2. nodes_tool
+3. pods_tool
+4. deployments_tool
+5. events_tool
+6. node_metrics_tool
+7. pod_metrics_tool
+8. resource_recommendations_tool
+9. namespace_metrics_tool
+10. node_resource_health_tool
+11. pod_resource_health_tool
+12. pod_resource_config_tool
+
+There is no services or endpoints tool for the agent yet (services are only available through the REST API).
+
+## 4.7 LLM Integration
+
+Status: Implemented (timeouts and error handling added 7 Dec 2026)
+
+Files: `app/llm/config.py`, `app/llm/factory.py`, `app/llm/errors.py`
+
+```env
+LLM_PROVIDER=gemini
+LLM_MODEL=gemini-3.5-flash-lite
+LLM_TIMEOUT_SECONDS=60
+LLM_MAX_RETRIES=2
+```
+
+- Only Gemini is implemented; `openai`, `anthropic` and `ollama` raise `NotImplementedError`.
+- `timeout` and `max_retries` are passed to `ChatGoogleGenerativeAI` (its default of 6 retries could hang a request for a long time during an outage).
+- `LLMProviderError` (`app/llm/errors.py`) is a provider-independent exception raised by the agent when the LLM call fails.
+- `app/llm/provider.py` is a legacy OpenAI loader that nothing imports. It is scheduled for removal (Section 12).
+
+## 4.8 LangGraph Agent
+
+Status: Implemented
+
+Files: `app/agents/state.py`, `app/agents/graph.py`
+
+```python
+class AgentState(TypedDict):
+    messages: Annotated[list[BaseMessage], add_messages]
+    user_query: str
+    response: str
+```
+
+Workflow: `process_query` (LLM with tools bound) → `tools_condition` → `tools` (ToolNode) → back to `process_query` until the LLM answers without tool calls.
+
+- The graph is compiled with the checkpointer from `app/persistence/checkpoint.py`.
+- `process_query` wraps `llm.invoke` and raises `LLMProviderError` on any provider failure.
+- `ToolNode(KUBERNETES_TOOLS, handle_tool_errors=handle_tool_error)`: see 4.14.
+- The system prompt tells the model how to read structured tool errors (`"error": true`, `category`, `retryable`), never to present unavailable data as healthy or zero, and not to retry non-retryable errors.
+
+## 4.9 Conversation Checkpointing
+
+Status: Completed
+
+File: `app/persistence/checkpoint.py`
+
+- Reads `DATABASE_URL`.
+- `sqlite` URL → `SqliteSaver` (WAL, `check_same_thread=False`, `timeout=30`).
+- `postgresql` URL → `PostgresSaver` with a `psycopg_pool.ConnectionPool` (`autocommit=True`, `prepare_threshold=0`, `dict_row`). Postgres libraries are imported lazily.
+- `setup()` is called on startup.
+- Default database file: `inframind.sqlite` in the project root (git-ignored).
+- SQLite schema: `checkpoints`, `writes`.
+
+Checkpointing stores LangGraph workflow and conversation state. It is not the RAG database.
+
+## 4.10 Session-Aware Chat API
+
+Status: Completed
+
+File: `app/api/chat.py`, endpoint `POST /api/v1/chat`
+
+```json
+{ "message": "Check my Kubernetes cluster health", "session_id": null }
+```
+
+- `session_id` is optional; a UUID is generated if missing. It is used as the LangGraph `thread_id`.
+- After a successful answer, `conversation_store.touch(session_id, message)` updates the metadata. A metadata failure is logged and does not fail the request.
+
+| Situation | HTTP status |
+|---|---|
+| Success | 200 |
+| Agent produced no answer | 502 |
+| LLM provider failure (`LLMProviderError`) | 503 "The AI provider is currently unavailable. Please try again later." |
+| Any other failure | 500 |
+| Kubernetes tool failure | 200: the LLM explains the structured error (see 4.14) |
+
+## 4.11 Configurable Database Layer
+
+Status: Implemented. SQLite verified; PostgreSQL path untested.
+
+File: `app/persistence/database.py`
+
+- `DATABASE_URL`, default `sqlite:///<project_root>/inframind.sqlite`.
+- `postgres://` → `postgresql://`; plain `postgresql://` → `postgresql+psycopg://` (psycopg 3).
+- Supported backends: `sqlite`, `postgresql`.
+- `DB_POOL_MAX_SIZE` (default 10).
+
+## 4.12 Conversation Metadata Store
+
+Status: Completed and tested
+
+File: `app/persistence/conversation_store.py`
+
+```sql
+conversations (
+    session_id  VARCHAR(128) PRIMARY KEY,
+    title       VARCHAR(255) NOT NULL,
+    created_at  VARCHAR(32)  NOT NULL,  -- ISO-8601 UTC, microsecond precision
+    updated_at  VARCHAR(32)  NOT NULL   -- indexed
+)
+```
+
+Methods: `create`, `get`, `list_conversations`, `count`, `touch`, `rename`, `delete`. Default title `New conversation`; auto title from the first user message, truncated to 60 characters.
+
+Test: `test_conversation_store.py`.
+
+## 4.13 Conversation Management API
+
+Status: Completed (commits `55890ab`, `75b6e7a`)
+
+File: `app/api/conversations.py`, registered in `app/main.py` under `/api/v1`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/v1/conversations` | Create an empty conversation (optional title) → 201 |
+| GET | `/api/v1/conversations?limit=&offset=` | List conversations (with total) |
+| GET | `/api/v1/conversations/{id}` | Get metadata |
+| GET | `/api/v1/conversations/{id}/messages?include_tools=false` | History |
+| PATCH | `/api/v1/conversations/{id}` | Rename |
+| DELETE | `/api/v1/conversations/{id}/messages` | Clear history, keep metadata |
+| DELETE | `/api/v1/conversations/{id}` | Delete checkpoints, then metadata → 204 |
+
+`include_tools=true` also returns assistant tool requests and tool results (`role=tool`), which is how structured tool errors can be inspected.
+
+## 4.14 Tool Error Handling
+
+Status: Implemented (7 Dec 2026)
+
+File: `app/tools/kubernetes/errors.py`
+
+Problem solved: LangGraph's ToolNode (langgraph-prebuilt 1.x) by default re-raises every exception except invalid tool arguments. A failing tool aborted the request with HTTP 500 and left a tool call without a result in the checkpoint, which could break later messages in the same session.
+
+Now every tool failure is returned to the LLM as a `ToolMessage` (`status="error"`) with JSON content:
+
+```json
+{"error": true, "category": "authorization_denied", "message": "pods is forbidden: ...", "retryable": false}
+```
+
+| Raised exception | category | retryable |
+|---|---|---|
+| `MetricsUnavailableError` | `metrics_unavailable` | false |
+| `ApiException` 401 | `authentication_failed` | false |
+| `ApiException` 403 | `authorization_denied` | false |
+| `ApiException` 404 | `not_found` | false |
+| `ApiException` 429 or ≥ 500 | `cluster_error` | true |
+| `ApiException` other | `kubernetes_api_error` | false |
+| `ConfigException` | `configuration_error` | false |
+| urllib3 `HTTPError`, `ConnectionError`, `TimeoutError` | `cluster_unavailable` | true |
+| anything else | `internal_error` (logged with traceback) | false |
+
+- `classify_tool_error(exc)` builds the dict; for `ApiException` it uses the Kubernetes `message` from the JSON body, falling back to `reason`. No tracebacks, tokens or raw bodies are included.
+- `handle_tool_error(exc: Exception)` logs and returns JSON. The `Exception` annotation is required: ToolNode reads it to decide which exceptions the handler receives.
+
+Test: `test_tool_errors.py` (no cluster needed).
+
+End-to-end checks (reported done by the developer, 7 Dec 2026): metrics-server disabled, cluster unreachable, invalid token, RBAC-denied ServiceAccount, follow-up message in the same session, and the Kubernetes timeout against an unreachable IP. The exact outputs were not recorded here.
+
+## 4.15 RAG Foundation: Qdrant
+
+Status: Done (Phase 4, Step 1)
+
+- `compose.yaml`: service `qdrant`, image `qdrant/qdrant:v1.15.4`, container `inframind-qdrant`, ports bound to `127.0.0.1` only (6333 REST and dashboard, 6334 gRPC; local Qdrant has no authentication), named volume `inframind-qdrant-data`.
+- `qdrant-client` added to `requirements.txt`.
+- Test: `test_qdrant_connection.py`.
+- Production: Qdrant always runs as a separate service (Compose service, Helm chart in Kubernetes, or Qdrant Cloud). InfraMind only needs `QDRANT_URL` and `QDRANT_API_KEY`.
+
+## 4.16 RAG Foundation: Configuration and Embeddings
+
+Status: Done (Phase 4, Step 2)
+
+Files: `app/rag/__init__.py`, `app/rag/config.py`, `app/rag/embeddings.py`
+
+- `RAGConfig` holds embedding, Qdrant, chunking and retrieval settings.
+- `get_embeddings()` returns a LangChain `Embeddings` object (cached). Gemini: `GoogleGenerativeAIEmbeddings(model, google_api_key, output_dimensionality)`. `embed_documents()` uses task type `RETRIEVAL_DOCUMENT`, `embed_query()` uses `RETRIEVAL_QUERY`.
+- `openai` and `local` raise `NotImplementedError`.
+- `get_embedding_info()` returns provider, model and dimensions; it will be stored with the Qdrant collection in Step 4.
+- Test: `test_embeddings.py` (vector size, and the CrashLoopBackOff text ranks closest to "Why does my pod keep restarting?").
+
+## 4.17 RAG Foundation: Knowledge Base
+
+Status: Written (Phase 4, Step 3). Architecture documents need corrections (Section 12).
+
+17 Markdown documents, generated with an AI prompt and checked by `knowledge-tools/check_kb.py` (all `ok` on 7 Dec 2026):
+
+| Folder | doc_type | Files |
+|---|---|---|
+| `knowledge/runbooks/` | runbook | crashloopbackoff, imagepullbackoff, pod-pending, oomkilled, node-not-ready, deployment-unavailable-replicas, probe-failures, service-no-endpoints, pod-evicted, metrics-unavailable, rbac-forbidden |
+| `knowledge/environment/` | environment | cluster-overview, namespaces-and-workloads, known-issues |
+| `knowledge/architecture/` | architecture | inframind-overview, inframind-tools-and-errors, inframind-configuration |
+
+Format:
+
+- YAML front matter with exactly: `title`, `doc_type`, `category`, `tags`, `resources`, `last_verified`. These become chunk metadata for filtering.
+- `## ` sections of 80–300 words, each starting with a sentence that names the topic, so a chunk makes sense on its own.
+- Runbook sections: Symptoms, How to confirm, Common causes, Resolution, Prevention, How InfraMind helps.
+
+Supporting tools in `knowledge-tools/`:
+
+| File | Purpose |
+|---|---|
+| `check_kb.py` | Validates front matter, section and file word counts, runbook sections, TODO count |
+| `collect-cluster-info.sh` | Read-only cluster snapshot, masks IPs and hostnames |
+| `inframind-readonly-rbac.yaml` | Read-only ServiceAccount (`view` plus nodes, metrics, APIServices, storage and ingress classes) |
+| `make-readonly-kubeconfig.sh` | Kubeconfig for that ServiceAccount with an expiring token |
 
 ---
 
-# 6. Directory Structure
+# 5. Current Repository Structure
 
-## 6.1 Current Known Structure
-
-The following represents the project structure from the latest reported implementation (3 Dec 2026):
+As of 7 Dec 2026 (items marked * are new since 19 Nov):
 
 ```text
 infraMind-ai/
-│
 ├── app/
-│   ├── main.py
-│   │
+│   ├── main.py                       (REST endpoints, routers registered)
 │   ├── api/
-│   │   ├── chat.py
-│   │   └── conversations.py
-│   │
+│   │   ├── chat.py                   (503 on LLMProviderError)
+│   │   └── conversations.py          *
 │   ├── agents/
-│   │   ├── graph.py
+│   │   ├── graph.py                  (tool error handler, LLM error wrapping)
 │   │   └── state.py
-│   │
 │   ├── llm/
-│   │   ├── config.py
+│   │   ├── config.py                 (timeout, retries)
+│   │   ├── errors.py                 *
 │   │   ├── factory.py
-│   │   └── provider.py
-│   │
+│   │   └── provider.py               (legacy, unused, to delete)
 │   ├── persistence/
-│   │   ├── database.py
-│   │   ├── checkpoint.py
-│   │   └── conversation_store.py
-│   │
-│   └── tools/
-│       └── kubernetes/
-│           ├── ai_tools.py
-│           ├── connection.py
-│           ├── cluster.py
-│           ├── nodes.py
-│           ├── namespaces.py
-│           ├── pods.py
-│           ├── deployments.py
-│           ├── events.py
-│           ├── services.py
-│           └── metrics.py
-│
+│   │   ├── __init__.py               (contains stray dead code, to empty)
+│   │   ├── database.py               *
+│   │   ├── checkpoint.py             *
+│   │   └── conversation_store.py     *
+│   ├── rag/                          *
+│   │   ├── __init__.py
+│   │   ├── config.py
+│   │   └── embeddings.py
+│   └── tools/kubernetes/
+│       ├── ai_tools.py
+│       ├── connection.py             (timeouts, retries)
+│       ├── errors.py                 *
+│       ├── metrics.py                (_list_metrics, MetricsUnavailableError)
+│       ├── cluster.py, nodes.py, namespaces.py, pods.py,
+│       ├── deployments.py, events.py, services.py
+├── knowledge/                        *  (runbooks/, environment/, architecture/)
+├── knowledge-tools/                  *
 ├── docs/
 │   ├── INFRA_MIND_ARCHITECTURE.md
 │   └── PROJECT_CONTINUITY.md
-│
-├── requirements.txt
-├── README.md
+├── compose.yaml                      *
+├── .env-example                      *  (see Section 12: contains a secret, rename to .env.example)
+├── requirements.txt                  (+ qdrant-client)
+├── README.md                         (structure section outdated)
 ├── test_connection.py
 ├── test_metrics.py
 ├── test_node_metrics.py
-└── test_conversation_store.py
+├── test_conversation_store.py
+├── test_tool_errors.py               *
+├── test_qdrant_connection.py         *
+└── test_embeddings.py                *
 ```
-
-This is the known implementation snapshot. Verify it against the actual repository before treating it as an exhaustive file listing.
-
-## 6.2 Proposed Long-Term Structure
-
-The following is a proposed logical organization for future development.
-
-It is not a claim that all these modules currently exist.
-
-```text
-infraMind-ai/
-│
-├── app/
-│   │
-│   ├── main.py
-│   │
-│   ├── api/
-│   │   ├── health.py
-│   │   ├── chat.py
-│   │   ├── conversations.py
-│   │   ├── clusters.py
-│   │   ├── documents.py
-│   │   └── dependencies.py
-│   │
-│   ├── agents/
-│   │   ├── graph.py
-│   │   ├── state.py
-│   │   ├── prompts.py
-│   │   ├── routing.py
-│   │   └── nodes/
-│   │       ├── llm_node.py
-│   │       ├── tool_node.py
-│   │       └── retrieval_node.py
-│   │
-│   ├── llm/
-│   │   ├── config.py
-│   │   ├── factory.py
-│   │   └── providers/
-│   │       ├── gemini.py
-│   │       ├── openai.py
-│   │       ├── anthropic.py
-│   │       └── ollama.py
-│   │
-│   ├── tools/
-│   │   └── kubernetes/
-│   │       ├── ai_tools.py
-│   │       ├── connection.py
-│   │       ├── cluster.py
-│   │       ├── nodes.py
-│   │       ├── namespaces.py
-│   │       ├── pods.py
-│   │       ├── deployments.py
-│   │       ├── events.py
-│   │       ├── services.py
-│   │       ├── metrics.py
-│   │       └── recommendations.py
-│   │
-│   ├── integrations/
-│   │   └── kubernetes/
-│   │       ├── providers/
-│   │       │   ├── base.py
-│   │       │   ├── kubeconfig.py
-│   │       │   └── incluster.py
-│   │       └── clients.py
-│   │
-│   ├── rag/
-│   │   ├── ingestion/
-│   │   │   ├── loaders.py
-│   │   │   ├── parser.py
-│   │   │   └── chunker.py
-│   │   ├── embeddings.py
-│   │   ├── vector_store.py
-│   │   └── retriever.py
-│   │
-│   ├── services/
-│   │   ├── conversation_service.py
-│   │   ├── cluster_service.py
-│   │   └── document_service.py
-│   │
-│   ├── persistence/
-│   │   ├── database.py
-│   │   ├── checkpoint.py
-│   │   ├── conversation_store.py
-│   │   └── repositories/
-│   │
-│   ├── schemas/
-│   │   ├── chat.py
-│   │   ├── conversation.py
-│   │   ├── cluster.py
-│   │   └── document.py
-│   │
-│   ├── core/
-│   │   ├── config.py
-│   │   ├── logging.py
-│   │   └── exceptions.py
-│   │
-│   └── security/
-│       ├── authentication.py
-│       ├── authorization.py
-│       └── permissions.py
-│
-├── tests/
-│   ├── unit/
-│   ├── integration/
-│   └── e2e/
-│
-├── docs/
-│   ├── INFRA_MIND_ARCHITECTURE.md
-│   └── PROJECT_CONTINUITY.md
-│
-├── scripts/
-│
-├── deployment/
-│   ├── docker/
-│   └── kubernetes/
-│
-├── requirements.txt
-├── .env.example
-├── .gitignore
-├── README.md
-└── Dockerfile
-```
-
-### Directory Design Principles
-
-- Keep API endpoints separate from business logic.
-- Keep agent orchestration separate from Kubernetes implementation.
-- Keep provider-specific authentication separate from Kubernetes operations.
-- Keep LLM provider integrations separate from agent workflows.
-- Keep document ingestion separate from document retrieval.
-- Keep persistence mechanisms separate from API request handling.
-- Keep security and authorization centralized.
-- Avoid creating empty abstractions without an actual requirement.
-
-The proposed structure should be introduced incrementally. Do not move all existing files simply to match the diagram.
 
 ---
 
-# 7. Kubernetes Provider Independence
+# 6. Existing API Endpoints
 
-This is a mandatory architectural requirement.
+| Endpoint | Purpose |
+|---|---|
+| `/` | Root |
+| `/api/v1/health` | Application health |
+| `/api/v1/cluster/health` | Kubernetes cluster health |
+| `/api/v1/nodes` | List nodes |
+| `/api/v1/namespaces` | List namespaces |
+| `/api/v1/pods` | List pods |
+| `/api/v1/pods/{namespace}/{pod_name}/logs` | Retrieve pod logs |
+| `/api/v1/deployments` | List deployments |
+| `/api/v1/events` | Retrieve Kubernetes events |
+| `/api/v1/services` | List services |
+| `/api/v1/metrics/nodes` | Node metrics |
+| `/api/v1/metrics/pods` | Pod metrics |
+| `/api/v1/metrics/namespaces` | Namespace metrics |
+| `/api/v1/health/nodes` | Node health |
+| `/api/v1/health/pods` | Pod health |
+| `/api/v1/health/resources` | Resource health |
+| `/api/v1/recommendations/resources` | Resource recommendations |
+| `/api/v1/chat` | AI chat |
+| `/api/v1/conversations...` | Conversation management (see 4.13) |
 
-## 7.1 Standard Kubernetes API
-
-InfraMind AI should use standard Kubernetes APIs wherever possible.
-
-Examples:
-
-- CoreV1Api
-- AppsV1Api
-- VersionApi
-- CustomObjectsApi
-
-Operations such as listing pods, nodes, namespaces, services and deployments should use the same standard client interface across supported Kubernetes distributions.
-
-## 7.2 Authentication Abstraction
-
-Authentication differs between environments.
-
-Examples:
-
-- Local kubeconfig credentials
-- EKS IAM-based authentication
-- AKS authentication mechanisms
-- GKE authentication mechanisms
-- In-cluster ServiceAccount tokens
-- On-premises cluster credentials
-
-These differences should be isolated inside the connection/authentication layer.
-
-The core Kubernetes tools should receive initialized API clients rather than implement provider-specific authentication.
-
-## 7.3 Avoid Provider Lock-in
-
-Do not:
-
-- Make the core pod listing implementation depend on AWS SDK.
-- Require EKS-specific libraries for ordinary Kubernetes API operations.
-- Hardcode cloud-specific endpoints.
-- Assume the application runs inside a managed cloud cluster.
-- Mix cloud credential acquisition with business logic.
-
-Cloud-specific integration should only be introduced when required for authentication, discovery or a capability not exposed through standard Kubernetes APIs.
-
-## 7.4 Kubernetes Compatibility
-
-Not every Kubernetes distribution exposes identical optional features or extensions.
-
-The application should:
-
-- Detect unavailable APIs.
-- Handle unsupported resources gracefully.
-- Distinguish missing metrics from zero metrics.
-- Handle RBAC permission errors clearly.
-- Avoid assuming every cluster has Metrics Server installed.
-- Support Custom Resource Definitions only when the relevant API is available.
+The REST endpoints still return a generic 503 for any Kubernetes failure; they do not use `classify_tool_error` yet.
 
 ---
 
-# 8. Metrics and Resource Analysis
+# 7. Important Architecture Decisions
 
-Metrics Server is used for current resource usage information.
+## 7.1 Provider Independence
 
-Expected capabilities:
+The application must work with different Kubernetes environments. Do not introduce cloud-provider-specific logic into ordinary Kubernetes operations. Keep authentication and connection configuration separate from Kubernetes business logic.
 
-- Node CPU usage
-- Node memory usage
-- Pod CPU usage
-- Pod memory usage
-- Namespace-level aggregation
+## 7.2 Read-only Operations
 
-Important limitation:
+Kubernetes integration is read-only. Do not introduce cluster-changing operations without a separate security design.
 
-Metrics Server provides current resource metrics, not a complete historical time-series database.
+## 7.3 RAG and Conversation Persistence Are Different
 
-For historical trends and long-term observability, a future integration with Prometheus or another metrics backend may be required.
+Checkpoint database: conversation checkpointing, LangGraph workflow state, session continuity.
 
-Resource analysis should distinguish:
+Qdrant: document embeddings, semantic similarity search, technical knowledge retrieval.
 
-- Current usage
-- Resource requests
-- Resource limits
-- Utilization percentages
-- Potential over-provisioning
-- Potential under-provisioning
+Do not use conversation checkpoints as a replacement for RAG.
 
-Recommendations should be evidence-based and clearly identified as recommendations rather than automatic changes.
+## 7.4 Live Cluster Data and Documentation
 
----
+Kubernetes tools provide current cluster information. RAG provides static technical knowledge. Both are combined when troubleshooting needs live evidence and documented guidance. Static documents are never evidence of the current cluster state.
 
-# 9. Security Architecture
+## 7.5 Incremental Development
 
-Security must be considered before introducing production deployment or write operations.
+Implement one module at a time: understand, inspect, agree on the design, implement, test, verify, update this document. Avoid unnecessary refactoring of working components.
 
-## 9.1 Read-only by Default
+## 7.6 Configurable, Database-Agnostic Persistence (decided 19 Nov 2026)
 
-The initial Kubernetes integration should use read-only permissions.
+- A single `DATABASE_URL` controls both LangGraph checkpoints and conversation metadata.
+- SQLite for development and single-instance setups; PostgreSQL (external service) for production.
+- Switching backends requires configuration changes only.
 
-The application should not be allowed to:
+## 7.7 Conversation Metadata Is Separate From Checkpoints
 
-- Delete pods.
-- Scale deployments.
-- Modify deployments.
-- Change ConfigMaps.
-- Modify Secrets.
-- Delete namespaces.
-- Execute arbitrary commands.
+- Titles and timestamps live in the `conversations` table.
+- Checkpoint rows are deleted only through `delete_thread`, never by direct SQL.
+- Clear = delete checkpoints, keep metadata. Delete = delete checkpoints, then metadata.
+- Titles come from the first user message; no LLM call.
 
-## 9.2 Future Controlled Operations
+## 7.8 Tool Errors Are Structured Results, Not Exceptions (decided 7 Dec 2026)
 
-If write operations are introduced:
+- Kubernetes tool failures reach the LLM as JSON (`error`, `category`, `message`, `retryable`) through ToolNode's `handle_tool_errors`.
+- Errors whose meaning depends on context (metrics API 404/503) are converted at the call site into a specific exception (`MetricsUnavailableError`); everything else is classified centrally.
+- Unavailable data must never be shown as healthy, empty or zero usage.
 
-1. Validate the requested operation.
-2. Verify user authorization.
-3. Check the target cluster and namespace.
-4. Present the proposed action.
-5. Require explicit user confirmation.
-6. Execute through a controlled Kubernetes operation.
-7. Record the operation and result.
+## 7.9 Fail Fast on External Dependencies (decided 7 Dec 2026)
 
-Never allow the LLM to execute arbitrary shell commands against the host or cluster.
+- Kubernetes: connect 5 s, read 30 s, 1 retry, applied centrally in `connection.py`.
+- LLM: 60 s timeout, 2 retries; failures become `LLMProviderError` → HTTP 503.
+- Qdrant: `QDRANT_TIMEOUT_SECONDS` (default 10).
 
-## 9.3 Session Security
+## 7.10 Embeddings Are Independent of the Chat LLM (decided 7 Dec 2026)
 
-A session ID is not an authentication mechanism.
+- `EMBEDDING_PROVIDER` is separate from `LLM_PROVIDER`. Changing the chat LLM (e.g. to Claude or OpenAI) needs no re-embedding. Anthropic has no embedding API of its own, so Gemini, OpenAI, Voyage or a local model would be used for embeddings.
+- Changing the embedding provider, model or dimensions requires re-running ingestion, because vectors from different models are incompatible. The model identity is stored with the collection so mismatched vectors are never searched.
+- The Markdown files in `knowledge/` are the source of truth; Qdrant can always be rebuilt from them.
+- 768 dimensions chosen for `gemini-embedding-001` (default 3072) for smaller storage and faster search.
 
-In multi-user deployments:
+## 7.11 Qdrant Runs as a Separate Service (decided 7 Dec 2026)
 
-- Associate sessions with authenticated users.
-- Verify session ownership.
-- Restrict access to connected clusters.
-- Prevent users from accessing another user's conversation.
-- Protect stored conversation data.
+- Development: local Docker via `compose.yaml` (chosen over Qdrant Cloud for now so documents stay local; Qdrant Cloud is a configuration change only).
+- Embedded Qdrant mode was rejected because only one process can open it, which blocks running ingestion while the app runs.
 
-The current Conversation Management API has no ownership checks: any caller who knows a session ID can read, rename, clear or delete it. This is acceptable for single-user development only.
+## 7.12 Knowledge Base Format and Upload Path (decided 7 Dec 2026)
 
-## 9.4 Secrets
+- Phase 4: documents are Markdown files in `knowledge/`, ingested by a script; re-running it is idempotent (stable chunk IDs).
+- Later: an upload API (`POST /api/v1/knowledge/documents`) reusing the same chunk → embed → store code.
 
-- Never commit API keys.
-- Use environment variables for local development.
-- Use an appropriate secret-management mechanism in production.
-- Avoid logging credentials or sensitive configuration.
-- Database credentials in `DATABASE_URL` must be treated as secrets.
+## 7.13 Secrets and Configuration Templates (decided 7 Dec 2026)
+
+- `.env` is git-ignored and never committed. A template with names and empty or default values is committed for new machines (`cp <template> .env`, then fill in secrets from a password manager).
+- Every new setting is added to both `.env` and the template.
+- Templates must never contain real values (see Section 12).
 
 ---
 
-# 10. Deployment Architecture
+# 8. Current Development Roadmap
 
-InfraMind AI should support different deployment models.
+## Phase 1: Kubernetes Integration
 
-## 10.1 Local Development
+Status: Completed
 
-```text
-Developer Machine
-    |
-    ├── Python Virtual Environment
-    ├── FastAPI
-    ├── Gemini API
-    ├── Local kubeconfig
-    ├── SQLite (inframind.sqlite)
-    └── Minikube / Kind
-```
+## Phase 2: AI Agent Integration
 
-## 10.2 Docker Deployment
+Status: Completed
 
-```text
-Docker Host
-    |
-    ├── InfraMind AI Container
-    │       |
-    │       ├── FastAPI
-    │       ├── LangGraph
-    │       ├── LLM Provider
-    │       └── Kubernetes API Connection
-    │
-    └── PostgreSQL (container or external service)
-```
+## Phase 3: Conversation Management
 
-The container must receive Kubernetes credentials and configuration securely.
+Status: Completed
 
-## 10.3 Kubernetes Deployment
+- [x] Configurable database layer and checkpointer factory.
+- [x] Conversation metadata store plus test.
+- [x] Conversation Management API, router registered in `main.py`.
+- [x] Chat integration with `conversation_store.touch()`.
+- [x] `sqlalchemy>=2.0` in `requirements.txt`.
+- [ ] Update `INFRA_MIND_ARCHITECTURE.md` Section 17 table (still says tool error handling "In progress").
 
-```text
-Kubernetes Cluster
-    |
-    ├── InfraMind AI Pod(s)
-    │       |
-    │       ├── FastAPI
-    │       ├── LangGraph
-    │       └── Kubernetes Python Client
-    │
-    ├── ServiceAccount
-    ├── RBAC
-    ├── PostgreSQL (in-cluster or managed service)
-    └── Kubernetes API Server
-```
+## Phase 3.5: Hardening
 
-When running inside Kubernetes, the application should use an appropriately scoped ServiceAccount.
+Status: Mostly completed (7 Dec 2026)
 
-Multiple replicas require PostgreSQL; SQLite must not be used with more than one replica or on ephemeral storage.
+- [x] Structured tool error handling (`errors.py`, ToolNode handler, system prompt).
+- [x] `MetricsUnavailableError` for metrics API 404/503.
+- [x] Unit test `test_tool_errors.py` and end-to-end failure tests.
+- [x] Kubernetes request timeouts and limited retries.
+- [x] LLM timeout, retries and HTTP 503 on provider failure.
+- [x] Duplicate import in `chat.py` removed.
+- [ ] Empty `app/persistence/__init__.py` (stray copy of `ConversationStore.__init__`).
+- [ ] Delete unused `app/llm/provider.py`.
+- [ ] Optional: use `classify_tool_error` in the REST endpoints in `main.py` (proper 401/403/503).
 
-The deployment must not require the same cluster provider as the cluster being managed.
+## Phase 4: RAG Foundation
 
-For example, an application running in an EKS cluster should not be architecturally restricted to managing only EKS clusters.
+Status: In Progress
+
+- [x] Step 1: Qdrant in Docker Compose, `qdrant-client`, connection test.
+- [x] Step 2: RAG config and embedding factory (`gemini-embedding-001`, 768 dimensions), embedding test.
+- [x] Step 3: initial knowledge base (11 runbooks, 3 environment, 3 architecture documents) and `knowledge-tools/`.
+- [ ] Step 3 follow-up: correct the outdated architecture documents (Section 12).
+- [ ] Step 4: chunking and ingestion script `app/rag/ingest.py` (front matter → metadata, split by `##` sections, embed, upsert with stable IDs, store embedding model identity, remove chunks of deleted files).
+- [ ] Step 5: retriever `app/rag/retriever.py` (similarity search, top-k, metadata filtering by `doc_type`, `category`, `tags`).
+- [ ] Step 6: retrieval test `test_retrieval.py`.
+
+## Phase 5: RAG + Agent Integration
+
+Status: Planned
+
+- [ ] Create retrieval component (likely a `knowledge_search_tool`).
+- [ ] Integrate retrieval into LangGraph.
+- [ ] Provide retrieved context to the LLM.
+- [ ] Combine RAG results with live Kubernetes data.
+- [ ] Add source references.
+- [ ] Handle missing or irrelevant retrieval results.
+- [ ] Test troubleshooting workflows.
+
+## Phase 6: Multi-Cluster and Provider Support
+
+Status: Future
+
+- [ ] Cluster identity and connection management, multiple kubeconfig contexts, cluster registry.
+- [ ] Cluster-specific authentication configuration.
+- [ ] Evaluate EKS, AKS, GKE; test on-premises Kubernetes (a K3s cluster is already used for the environment documents).
+- [ ] Cluster access authorization.
+
+## Phase 7: Frontend
+
+Status: Future
+
+- [ ] React application, chat interface, conversation sidebar and history.
+- [ ] Cluster selection, tool execution visibility, source references, resource visualization.
+- [ ] Knowledge document upload.
+
+## Phase 8: Production Readiness
+
+Status: Future
+
+- [ ] Authentication, authorization, session ownership (owner field on `conversations`).
+- [ ] Test the PostgreSQL backend.
+- [ ] Docker packaging; extend `compose.yaml` with InfraMind and Postgres.
+- [ ] Kubernetes deployment manifests, ServiceAccount and RBAC (start from `knowledge-tools/inframind-readonly-rbac.yaml`).
+- [ ] Logging and monitoring.
+- [ ] Automated tests (move root test scripts into `tests/` with pytest).
+- [ ] Deployment documentation; update README.
+- [ ] zMan integration evaluation.
 
 ---
 
-# 11. Configuration Management
+# 9. Immediate Next Task
 
-Configuration should be centralized.
+## 9.1 First: resolve the secret exposure (Section 12, item 1)
 
-Examples:
+## 9.2 Then: Phase 4, Step 4, ingestion script
 
-```env
-APP_ENV=development
-
-LLM_PROVIDER=gemini
-LLM_MODEL=gemini-3.5-flash-lite
-
-KUBERNETES_CONNECTION_MODE=auto
-
-DATABASE_URL=sqlite:///inframind.sqlite
-DB_POOL_MAX_SIZE=10
-
-QDRANT_URL=
-QDRANT_API_KEY=
-```
-
-`LLM_PROVIDER`, `LLM_MODEL`, `DATABASE_URL` and `DB_POOL_MAX_SIZE` are implemented. The others are illustrative; confirm actual settings and implementation before adding them.
+Goal: `python -m app.rag.ingest` reads `knowledge/**/*.md`, parses the YAML front matter, splits each file by `##` sections (long sections split further with `RAG_CHUNK_SIZE` / `RAG_CHUNK_OVERLAP`), embeds chunks with `get_embeddings()`, and upserts them into the `QDRANT_COLLECTION` collection.
 
 Requirements:
 
-- Avoid hardcoded credentials.
-- Support environment-specific configuration.
-- Validate required settings during startup.
-- Keep provider selection configurable.
-- Keep Kubernetes connection mode configurable.
-- Keep the database backend configurable through `DATABASE_URL`.
-- Keep secrets out of Git.
+- Create the collection if missing, with vector size `EMBEDDING_DIMENSIONS` and cosine distance; refuse to write if the stored embedding identity differs from `get_embedding_info()`.
+- Stable point IDs (UUID derived from file path + section index) so re-runs update instead of duplicate.
+- Payload per chunk: text, file path, section heading, and the front matter fields (`title`, `doc_type`, `category`, `tags`, `resources`, `last_verified`).
+- Remove points whose source file no longer exists.
+- Print a summary (files, chunks, upserted, removed).
+
+Verify in the Qdrant dashboard (`http://localhost:6333/dashboard`) and by running the script twice (same point count).
 
 ---
 
-# 12. Observability and Error Handling
+# 10. Known Environment and Commands
 
-The application should provide useful logs and diagnostics.
+## Activate Virtual Environment
 
-Important areas:
+```bash
+source venv/bin/activate
+```
 
-- API request failures
-- LLM provider failures
-- Tool execution failures
-- Kubernetes authentication errors
-- Kubernetes RBAC errors
-- Cluster connectivity errors
-- Metrics availability
-- RAG retrieval failures
-- Persistence failures
+## Start Services
 
-The application should distinguish:
+```bash
+minikube start
+```
 
-- Cluster unavailable
-- Authentication failure
-- Authorization failure
-- Resource not found
-- Metrics unavailable
-- LLM provider unavailable
-- Retrieval service unavailable
+```bash
+docker compose up -d
+```
 
-An unavailable data source must not be represented as a healthy result or as zero usage.
+```bash
+python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
 
-Tool errors should reach the LLM as structured tool results (category, message, whether retrying may help), so the agent can explain the problem to the user and the conversation state remains valid. Unhandled exceptions inside the agent graph should be the exception, not the normal failure path.
+Swagger: `http://127.0.0.1:8000/docs`. Qdrant dashboard: `http://localhost:6333/dashboard`.
 
-Secondary operations (such as conversation metadata updates) should not fail a primary request that already succeeded; their failures should be logged.
+## Qdrant (Docker Compose)
 
----
-
-# 13. Testing Strategy
-
-Testing should be performed at multiple levels.
-
-## Unit Tests
-
-Test individual components:
-
-- Kubernetes data transformation
-- Metrics calculations
-- Resource health analysis
-- Configuration validation
-- Prompt and state transformations
-- Conversation metadata store
-- Document chunking
-- Retrieval filtering
-
-## Integration Tests
-
-Test interactions between components:
-
-- Kubernetes connection provider
-- Kubernetes Python client
-- LangGraph tool execution
-- Tool error handling (cluster unavailable, RBAC denied, metrics missing)
-- LLM integration
-- Checkpointer (SQLite and PostgreSQL)
-- Qdrant retrieval
-
-## End-to-End Tests
-
-Test complete user workflows:
-
-- User asks for cluster health.
-- Agent invokes Kubernetes tools.
-- Agent analyzes returned information.
-- Agent generates a response.
-- Conversation continues using the same session.
-- Conversation persists across application restart.
-- Conversation is listed, renamed, cleared and deleted through the API.
-- Chat still answers usefully when the cluster is unavailable.
-
-Tests should not depend exclusively on a live production cluster. Use controlled test environments and mocks where appropriate.
-
----
-
-# 14. Future Enhancements
-
-Potential future capabilities:
-
-1. Multi-cluster management.
-2. Cross-cluster health comparison.
-3. Advanced RAG and document management.
-4. Prometheus integration for historical metrics.
-5. Intelligent anomaly detection.
-6. Kubernetes troubleshooting workflows.
-7. Resource optimization recommendations.
-8. React-based chat interface.
-9. User authentication and role-based access.
-10. Controlled remediation workflows.
-11. Audit logs for operational actions.
-12. zMan integration.
-13. Additional LLM providers.
-14. Additional embedding providers.
-15. Cluster-specific operational knowledge.
-
-These are roadmap possibilities, not currently implemented capabilities.
-
----
-
-# 15. Non-Negotiable Engineering Principles
-
-1. Provider-independent Kubernetes operations.
-2. Standard Kubernetes APIs wherever possible.
-3. Separation of concerns between API, agent, LLM, tools and persistence.
-4. No hardcoded cloud-provider assumptions in core operations.
-5. Read-only Kubernetes access by default.
-6. No arbitrary shell execution.
-7. Evidence-based AI responses.
-8. Clear distinction between live cluster data and static documentation.
-9. Secure session ownership in multi-user environments.
-10. Incremental implementation with tests.
-11. Avoid unnecessary abstractions and premature complexity.
-12. Preserve working functionality during architectural changes.
-13. Database-agnostic persistence through a single `DATABASE_URL`.
-
----
-
-# 16. Architecture Change Policy
-
-This document is the long-term technical design reference.
-
-Update it when:
-
-- A major architectural component is introduced.
-- The technology stack changes.
-- Provider support changes.
-- The directory architecture changes significantly.
-- Security or deployment architecture changes.
-- A major design decision is revised.
-
-Do not use this document as a daily development log.
-
-Daily implementation progress belongs in:
-
-`docs/PROJECT_CONTINUITY.md`
-
----
-
-# 17. Current Architecture Maturity
-
-| Component | Status |
+| Task | Command |
 |---|---|
-| FastAPI backend | Implemented |
-| Kubernetes integration | Implemented |
-| Provider-independent connection abstraction | Initial implementation |
-| Kubernetes operational tools | Implemented |
-| Tool error handling | In progress (next) |
-| Metrics and resource analysis | Implemented |
-| Gemini integration | Implemented |
-| LangChain integration | Implemented |
-| LangGraph workflow | Implemented |
-| Conversation checkpointing (SQLite) | Implemented |
-| Configurable persistence (`DATABASE_URL`) | Implemented; PostgreSQL untested |
-| Session-aware chat API | Implemented |
-| Conversation metadata | Implemented |
-| Conversation management API | Implemented |
-| RAG pipeline | Planned |
-| Embedding integration | Planned |
-| Qdrant integration | Planned |
-| React UI | Planned |
-| Multi-cluster support | Future |
-| Controlled remediation | Future |
+| Status | `docker compose ps` |
+| Logs | `docker compose logs -f qdrant` |
+| Stop, keep data | `docker compose down` |
+| Stop and delete all vectors | `docker compose down -v` (rebuild with ingestion) |
+| Upgrade | change the tag in `compose.yaml`, then `docker compose up -d` |
 
-**Important:** Status is based on the latest known project snapshot and should be verified against the actual repository.
+## Run Tests
+
+```bash
+python test_conversation_store.py
+```
+
+```bash
+python test_tool_errors.py
+```
+
+```bash
+python test_qdrant_connection.py
+```
+
+```bash
+python test_embeddings.py
+```
+
+```bash
+python knowledge-tools/check_kb.py knowledge
+```
+
+## Configuration
+
+New machine:
+
+```bash
+cp .env.example .env
+```
+
+Then fill in secrets. Settings by area:
+
+| Area | Variables |
+|---|---|
+| LLM | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OLLAMA_BASE_URL` |
+| Persistence | `DATABASE_URL`, `DB_POOL_MAX_SIZE` |
+| Kubernetes | `KUBERNETES_CONNECTION_MODE`, `KUBERNETES_CONNECT_TIMEOUT`, `KUBERNETES_READ_TIMEOUT`, `KUBERNETES_MAX_RETRIES` (`KUBECONFIG` is read by the Kubernetes client) |
+| Qdrant | `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_COLLECTION`, `QDRANT_TIMEOUT_SECONDS` |
+| Embeddings and RAG | `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, `KNOWLEDGE_DIR`, `RAG_CHUNK_SIZE`, `RAG_CHUNK_OVERLAP`, `RAG_TOP_K` |
+
+PostgreSQL extra dependencies (only when using Postgres):
+
+```bash
+pip install langgraph-checkpoint-postgres "psycopg[binary]" psycopg-pool
+```
+
+Inspect SQLite tables (the sqlite3 CLI is not installed):
+
+```bash
+python -c "import sqlite3; c=sqlite3.connect('inframind.sqlite'); print([r[0] for r in c.execute(\"SELECT name FROM sqlite_master WHERE type='table'\")])"
+```
+
+Never commit `.env` or expose API keys.
 
 ---
 
-# End of Architecture Specification
+# 11. Development Rules for Future Sessions
+
+1. Read `docs/INFRA_MIND_ARCHITECTURE.md` first to understand the permanent architecture and goals.
+2. Read this document to understand the latest development status.
+3. Inspect the actual Git repository and source files before making assumptions.
+4. Identify the exact next pending task.
+5. Do not repeat already completed implementation.
+6. Do not modify multiple unrelated modules in one step.
+7. Explain the proposed implementation before changing code.
+8. Preserve provider independence.
+9. Keep Kubernetes access read-only unless a separate approved design allows otherwise.
+10. Do not invent test results.
+11. Provide exact commands to verify changes.
+12. Update this continuity document after completing a milestone. Never replace it with the architecture document.
+13. Update the architecture document only when the permanent design changes.
+14. Keep the implementation maintainable and avoid unnecessary complexity.
+15. Keep persistence database-agnostic: all storage must go through `DATABASE_URL` and `app/persistence/`.
+16. The developer writes the code and wants step-by-step guidance with full file contents and an explanation of why; do not change files unless asked.
+17. Never put real secrets in committed files, including templates and documentation. Check `git diff --cached` before committing.
+
+---
+
+# 12. Known Issues and Notes
+
+| # | Item | Details | Action |
+|---|---|---|---|
+| 1 | **Gemini API key committed in `.env-example`** | The template contains a real-looking `GEMINI_API_KEY` value and was pushed to the public repository (commit `d9e4404`). GitHub push protection did not block it. | **Urgent:** revoke the key in Google AI Studio, put a new key only in `.env`, blank the value in the template. Revoking is what protects you; removing it from history alone is not enough because the repo is public. |
+| 2 | Environment documents are public | `knowledge/environment/` describes a real cluster (platform name, namespaces, workload names, versions) and is pushed to the public repository. | Decide: make the repository private, or remove the folder from git and add `knowledge/environment/` to `.gitignore` (ingestion still reads it from disk). |
+| 3 | Template file name and content | File is `.env-example`; the convention (and the docs) use `.env.example`. It is missing `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, `DATABASE_URL`, `DB_POOL_MAX_SIZE`, `KUBERNETES_CONNECTION_MODE` and the `EMBEDDING_*` variables, and has stray `(venv)` text after `OLLAMA_BASE_URL`. | Rename with `git mv`, fix content (see Section 10 table). |
+| 4 | Architecture knowledge documents are outdated | They were written from an older snapshot: `inframind-configuration.md` says there is no `.env.example` and no Qdrant or RAG code; `inframind-tools-and-errors.md` says the error categories are not implemented and that chat returns 500 for every failure (LLM failures now return 503, tool failures return 200 with an explanation). Wrong documents would make the agent give wrong answers. | Correct before Step 4, or re-generate them from the current code, then re-run `check_kb.py`. |
+| 5 | Cleanup pending | `app/persistence/__init__.py` contains a stray copy of `ConversationStore.__init__`; `app/llm/provider.py` is unused. | Empty the first, `git rm` the second. |
+| 6 | Stale comment in `compose.yaml` | The volume comment mentions reusing a `docker run` volume that never existed. | Remove the comment. |
+| 7 | Sessions from before tool error handling | Sessions where a tool failed before 7 Dec may contain a tool call without a result. | Clear them with `DELETE /api/v1/conversations/{id}/messages`. |
+| 8 | Old sessions have no metadata | Sessions created before metadata existed return 404 on conversation endpoints until chat touches them. | None needed. |
+| 9 | Postgres path untested | Checkpointer and metadata store Postgres branches have not been run. | Phase 8. |
+| 10 | Two connections to one SQLite file | Checkpointer (sqlite3) and metadata store (SQLAlchemy) both write to `inframind.sqlite`; WAL and 30 s timeouts are set. | Acceptable for development. |
+| 11 | No services tool for the agent | The agent cannot list Services or endpoints (only the REST API can). `service-no-endpoints.md` has a TODO about this. | Consider adding `services_tool`. |
+| 12 | REST endpoints return generic 503 | `main.py` does not use `classify_tool_error`. | Optional hardening. |
+| 13 | Tests are standalone scripts | Root-level `test_*.py`. | Move to pytest under `tests/` (Phase 8). |
+| 14 | Concurrent requests on one session | Not handled specially. | Out of scope for now. |
+| 15 | README outdated | Project structure and setup steps do not mention persistence, RAG, `compose.yaml` or the env template. | Update when Phase 4 is done. |
+
+---
+
+# 13. Current Status Summary
+
+| Area | Status |
+|---|---|
+| FastAPI backend | Completed |
+| Kubernetes integration | Completed (timeouts added) |
+| Kubernetes tools (12, read-only) | Completed |
+| Metrics and resource analysis | Completed |
+| LangGraph agent | Completed |
+| Gemini integration | Completed (timeout, retries, 503 on failure) |
+| Conversation checkpointing | Completed (SQLite) |
+| Configurable database layer | Implemented; Postgres untested |
+| Conversation metadata and management API | Completed |
+| Tool error handling | Completed |
+| Qdrant (Docker Compose) | Completed |
+| Embedding factory | Completed |
+| Knowledge base | Written; architecture docs need correction |
+| Ingestion | Next |
+| Retriever | Pending |
+| RAG + agent integration | Pending (Phase 5) |
+| React frontend | Pending |
+| Multi-cluster support | Future |
+| Production deployment | Future |
+
+---
+
+# 14. Latest Session Update
+
+**Date:** 7 December 2026
+
+### Session 4: Hardening and Phase 4 start
+
+Completed:
+
+- Restored this document from commit `f8c4013^` (it had been overwritten with the architecture document) and updated it.
+- Phase 3 confirmed complete from Git history.
+- Tool error handling: `errors.py`, `MetricsUnavailableError`, ToolNode handler, system prompt rules, `test_tool_errors.py`, end-to-end failure tests (reported done by the developer).
+- Kubernetes timeouts and retries in `connection.py`.
+- LLM timeout, retries, `LLMProviderError`, HTTP 503 in `chat.py`.
+- A blocked push (GitHub push protection on `.env`) was resolved by removing `.env` from unpushed commits and ignoring it again.
+- Qdrant via Docker Compose (Compose v2 installed from `docker-compose-v2`), `qdrant-client`, connection test.
+- RAG config and Gemini embedding factory, embedding test.
+- Knowledge base of 17 documents plus `knowledge-tools/`; `check_kb.py` reports all files `ok`.
+
+Found during review (see Section 12): a Gemini key in `.env-example` pushed publicly, public environment documents, outdated architecture documents, cleanup not yet done.
+
+### Next Action
+
+Section 9: resolve the secret exposure, then Phase 4 Step 4 (ingestion).
+
+---
+
+# 15. Update History
+
+| Date | Change | Status |
+|---|---|---|
+| 19 Nov 2026 | LangGraph SQLite persistence | Completed |
+| 19 Nov 2026 | Session-aware chat API | Completed |
+| 19 Nov 2026 | Persistence after restart verified | Completed |
+| 19 Nov 2026 | Configurable database layer (`DATABASE_URL`, SQLite/Postgres) | Implemented |
+| 19 Nov 2026 | Conversation metadata store | Completed and tested |
+| 3 Dec 2026 | Conversation Management API and router registration | Completed |
+| 3 Dec 2026 | Chat ↔ metadata integration | Completed |
+| 3 Dec 2026 | Continuity document accidentally replaced by architecture document | Reverted 7 Dec |
+| 7 Dec 2026 | Structured tool error handling | Completed |
+| 7 Dec 2026 | Kubernetes timeouts and retries | Completed |
+| 7 Dec 2026 | LLM failure handling (503, timeout, retries) | Completed |
+| 7 Dec 2026 | Qdrant via Docker Compose | Completed |
+| 7 Dec 2026 | RAG config and embedding factory | Completed |
+| 7 Dec 2026 | Initial knowledge base and knowledge tools | Completed; corrections pending |
+| 7 Dec 2026 | Gemini key found in public `.env-example` | Action required |
+
+Add a new entry whenever a meaningful development milestone is completed.
+
+---
+
+# End of Project Continuity Document
