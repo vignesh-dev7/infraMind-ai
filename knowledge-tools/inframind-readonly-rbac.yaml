@@ -1,0 +1,65 @@
+# Read-only identity for collecting the InfraMind environment docs.
+# Apply on the cluster with an admin account:
+#   kubectl apply -f inframind-readonly-rbac.yaml
+# Remove afterwards with:
+#   kubectl delete -f inframind-readonly-rbac.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: inframind-readonly
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: inframind-reader
+  namespace: inframind-readonly
+---
+# Built-in "view": read most namespaced resources (no Secrets).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: inframind-reader-view
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - kind: ServiceAccount
+    name: inframind-reader
+    namespace: inframind-readonly
+---
+# Extra read access "view" does not include: nodes, metrics, APIServices,
+# storage and ingress classes, PVs. Read-only verbs only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: inframind-reader-extra
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "persistentvolumes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["nodes", "pods"]
+    verbs: ["get", "list"]
+  - apiGroups: ["apiregistration.k8s.io"]
+    resources: ["apiservices"]
+    verbs: ["get", "list"]
+  - apiGroups: ["storage.k8s.io"]
+    resources: ["storageclasses"]
+    verbs: ["get", "list"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingressclasses"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: inframind-reader-extra
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: inframind-reader-extra
+subjects:
+  - kind: ServiceAccount
+    name: inframind-reader
+    namespace: inframind-readonly
