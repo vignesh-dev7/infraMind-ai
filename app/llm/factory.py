@@ -22,6 +22,8 @@ def get_llm():
             model=model,
             google_api_key=api_key,
             temperature=0,
+            timeout=LLMConfig.TIMEOUT_SECONDS,
+            max_retries=LLMConfig.MAX_RETRIES,
         )
 
     elif provider == "openai":

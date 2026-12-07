@@ -1,4 +1,3 @@
-
 import os
 from dotenv import load_dotenv
 
@@ -10,6 +9,10 @@ class LLMConfig:
 
     PROVIDER = os.getenv("LLM_PROVIDER", "gemini").lower()
     MODEL = os.getenv("LLM_MODEL", "gemini-2.5-flash")
+
+    # Fail reasonably fast when the provider is slow or down.
+    TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "60"))
+    MAX_RETRIES = int(os.getenv("LLM_MAX_RETRIES", "2"))
 
     API_KEYS = {
         "gemini": os.getenv("GEMINI_API_KEY"),

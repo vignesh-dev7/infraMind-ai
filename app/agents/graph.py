@@ -6,7 +6,8 @@ from langgraph.prebuilt import ToolNode, tools_condition
 from app.agents.state import AgentState
 from app.llm.factory import get_llm
 from app.tools.kubernetes.ai_tools import KUBERNETES_TOOLS
-
+from app.tools.kubernetes.errors import handle_tool_error 
+from app.llm.errors import LLMProviderError
 
 # Initialize Gemini with Kubernetes tools
 llm = get_llm().bind_tools(KUBERNETES_TOOLS)
@@ -31,6 +32,15 @@ Your responsibilities:
 - Use tool results as the source of truth.
 - Never invent cluster information or tool execution results.
 - If a tool fails, explain the failure clearly.
+- A tool result containing "error": true means that data is
+  unavailable. Never present unavailable data as healthy, empty,
+  or zero usage.
+- Explain the error "category" in plain language and suggest a
+  likely fix (for example: metrics_unavailable -> check
+  metrics-server; authorization_denied -> check RBAC permissions;
+  cluster_unavailable -> check cluster connectivity).
+- Do not call the same tool again if "retryable" is false.
+- Still answer using results from tools that succeeded.
 
 3. Troubleshooting
 - Identify relevant symptoms from the available cluster information.
@@ -65,7 +75,12 @@ def process_query(state: AgentState):
         *state["messages"],
     ]
 
-    response = llm.invoke(messages)
+    try:
+        response = llm.invoke(messages)
+    except Exception as exc:
+        raise LLMProviderError(
+            f"LLM provider call failed: {type(exc).__name__}"
+        ) from exc
 
     updates = {
         "messages": [response]
@@ -89,7 +104,10 @@ def build_agent_graph():
 
     graph.add_node(
         "tools",
-        ToolNode(KUBERNETES_TOOLS),
+        ToolNode(
+            KUBERNETES_TOOLS,
+            handle_tool_errors=handle_tool_error,
+        ),
     )
 
     graph.add_edge(START, "process_query")

@@ -1,4 +1,3 @@
-
 import logging
 from uuid import uuid4
 
@@ -6,9 +5,8 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.agents.graph import agent_graph
+from app.llm.errors import LLMProviderError
 from app.persistence.conversation_store import conversation_store
-
-from app.agents.graph import agent_graph
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -76,6 +74,13 @@ def chat(request: ChatRequest):
 
     except HTTPException:
         raise
+
+    except LLMProviderError:
+        logger.exception("LLM provider failed for session %s", session_id)
+        raise HTTPException(
+            status_code=503,
+            detail="The AI provider is currently unavailable. Please try again later.",
+        )
 
     except Exception:
         logger.exception("Chat agent execution failed")
