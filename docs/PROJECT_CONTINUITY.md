@@ -5,7 +5,7 @@
 **Project:** InfraMind AI  
 **Last Updated:** 7 December 2026  
 **Current Phase:** Phase 4: RAG Foundation  
-**Current Status:** Active Development (Phase 4, Step 4 next)
+**Current Status:** Active Development (Phase 4, Step 5 next)
 
 ---
 
@@ -116,8 +116,9 @@ Phase 4 (RAG Foundation) is in progress:
 - Step 1, Qdrant running via Docker Compose and client connection: done.
 - Step 2, RAG configuration and embedding factory: done.
 - Step 3, initial knowledge base (17 Markdown documents): done; architecture documents need corrections (Section 12).
-- Step 4, chunking and ingestion script: **next**.
-- Steps 5–6, retriever and retrieval test: pending.
+- Step 4, chunking and ingestion script: implemented (commit `5694e85`); test results not yet recorded.
+- Step 5, retriever: **next**.
+- Step 6, retrieval test: pending.
 
 ---
 
@@ -395,6 +396,49 @@ Supporting tools in `knowledge-tools/`:
 | `inframind-readonly-rbac.yaml` | Read-only ServiceAccount (`view` plus nodes, metrics, APIServices, storage and ingress classes) |
 | `make-readonly-kubeconfig.sh` | Kubeconfig for that ServiceAccount with an expiring token |
 
+## 4.18 RAG Foundation: Ingestion
+
+Status: Implemented (Phase 4, Step 4, commit `5694e85`). Tests T1–T7 below not yet reported.
+
+Command:
+
+```bash
+python -m app.rag.ingest             # only new or changed files are embedded
+python -m app.rag.ingest --dry-run   # parse and chunk only: no API calls, no Qdrant
+python -m app.rag.ingest --rebuild   # delete the collection and ingest everything
+```
+
+Files:
+
+| File | Job | Network |
+|---|---|---|
+| `app/rag/documents.py` | Load files, parse front matter (PyYAML), split into chunks | None |
+| `app/rag/vector_store.py` | Cached `QdrantClient`, `ensure_collection`, embedding compatibility check, `source_filter` (reused by the Step 5 retriever) | Qdrant |
+| `app/rag/ingest.py` | Command: chunk → embed → delete old chunks of the file → upsert; remove chunks of deleted files; summary | Qdrant, Gemini |
+
+Behavior:
+
+- Chunking: one chunk per `## ` section; headings inside ``` code blocks are ignored; the `# Title` line is skipped. Sections longer than `RAG_CHUNK_SIZE` characters are split at paragraph boundaries with `RAG_CHUNK_OVERLAP` characters of overlap. Each chunk's text starts with `Title > Section` so the embedding carries document context.
+- Chunk settings changed to `RAG_CHUNK_SIZE=2000`, `RAG_CHUNK_OVERLAP=200` (characters), because sections are 80–300 words (~500–2000 characters) and 1000 would have cut most of them in half.
+- Collection: cosine distance, vector size `EMBEDDING_DIMENSIONS`, keyword payload indexes on `source`, `doc_type`, `category`, `tags`.
+- Point ID: `uuid5(fixed namespace, "<source>#<chunk_index>")`. The namespace constant in `ingest.py` must never change.
+- Payload: `text`, `source`, `section`, `chunk_index`, the six front matter fields, `content_hash` (sha256 of the file), `embedding_provider`, `embedding_model`.
+- Incremental: a file is skipped when its stored chunks all carry its current `content_hash`. Embedding happens before deleting old chunks, so an API failure leaves the previous version in place.
+- Safety: `EmbeddingMismatchError` if the collection's vector size or stored embedding model differs from the configuration; the fix is `--rebuild`.
+- Use `--rebuild` after changing any `EMBEDDING_*` or `RAG_CHUNK_*` setting (file hashes do not include chunk settings).
+
+Tests to run and record:
+
+| Test | Command | Expected |
+|---|---|---|
+| T1 dry run | `python -m app.rag.ingest --dry-run` | 17 files, ~6 chunks per runbook, no chunk above ~2100 characters |
+| T2 first ingest | `python -m app.rag.ingest` | Collection created, 17 updated, point count = T1 chunk count |
+| T3 idempotent | run again | 0 updated, 17 unchanged, same point count |
+| T4 payload | Qdrant dashboard → `inframind_knowledge` → Points | Payload fields as listed above |
+| T5 changed file | edit `knowledge/runbooks/oomkilled.md`, run | Only that file updated |
+| T6 deleted file | move `pod-evicted.md` away, run; move back, run | `removed`, then `updated` |
+| T7 model mismatch | `EMBEDDING_DIMENSIONS=1536 python -m app.rag.ingest` | `ERROR: ... 768-dimension vectors ...`, nothing changed |
+
 ---
 
 # 5. Current Repository Structure
@@ -424,7 +468,10 @@ infraMind-ai/
 │   ├── rag/                          *
 │   │   ├── __init__.py
 │   │   ├── config.py
-│   │   └── embeddings.py
+│   │   ├── embeddings.py
+│   │   ├── documents.py              (load and chunk)
+│   │   ├── vector_store.py           (Qdrant client, collection)
+│   │   └── ingest.py                 (python -m app.rag.ingest)
 │   └── tools/kubernetes/
 │       ├── ai_tools.py
 │       ├── connection.py             (timeouts, retries)
@@ -438,7 +485,7 @@ infraMind-ai/
 │   ├── INFRA_MIND_ARCHITECTURE.md
 │   └── PROJECT_CONTINUITY.md
 ├── compose.yaml                      *
-├── .env-example                      *  (see Section 12: contains a secret, rename to .env.example)
+├── .env.example                      *  (see Section 12: still contains a key value)
 ├── requirements.txt                  (+ qdrant-client)
 ├── README.md                         (structure section outdated)
 ├── test_connection.py
@@ -599,7 +646,8 @@ Status: In Progress
 - [x] Step 2: RAG config and embedding factory (`gemini-embedding-001`, 768 dimensions), embedding test.
 - [x] Step 3: initial knowledge base (11 runbooks, 3 environment, 3 architecture documents) and `knowledge-tools/`.
 - [ ] Step 3 follow-up: correct the outdated architecture documents (Section 12).
-- [ ] Step 4: chunking and ingestion script `app/rag/ingest.py` (front matter → metadata, split by `##` sections, embed, upsert with stable IDs, store embedding model identity, remove chunks of deleted files).
+- [x] Step 4: chunking and ingestion (`documents.py`, `vector_store.py`, `ingest.py`), commit `5694e85`.
+- [ ] Step 4 verification: run and record tests T1–T7 (4.18).
 - [ ] Step 5: retriever `app/rag/retriever.py` (similarity search, top-k, metadata filtering by `doc_type`, `category`, `tags`).
 - [ ] Step 6: retrieval test `test_retrieval.py`.
 
@@ -649,21 +697,33 @@ Status: Future
 
 # 9. Immediate Next Task
 
-## 9.1 First: resolve the secret exposure (Section 12, item 1)
+## 9.1 First: finish the secret fix (Section 12, item 1)
 
-## 9.2 Then: Phase 4, Step 4, ingestion script
+Commit `f5ed6ef` "Remove key from env template" only renamed `.env-example` to `.env.example`; the Gemini key value is still in the file on the public repository.
 
-Goal: `python -m app.rag.ingest` reads `knowledge/**/*.md`, parses the YAML front matter, splits each file by `##` sections (long sections split further with `RAG_CHUNK_SIZE` / `RAG_CHUNK_OVERLAP`), embeds chunks with `get_embeddings()`, and upserts them into the `QDRANT_COLLECTION` collection.
+1. Confirm the old key is deleted in Google AI Studio (this is what actually protects the account).
+2. Set `GEMINI_API_KEY=` and `OPENAI_API_KEY=` to empty in `.env.example`, commit, push.
+3. Decide on repository visibility (item 2).
+
+## 9.2 Verify Step 4
+
+Run tests T1–T7 from 4.18 and record the results here (file count, chunk count, point count).
+
+## 9.3 Then: Phase 4, Step 5, retriever
+
+Goal: `app/rag/retriever.py` that returns the most relevant knowledge chunks for a question.
 
 Requirements:
 
-- Create the collection if missing, with vector size `EMBEDDING_DIMENSIONS` and cosine distance; refuse to write if the stored embedding identity differs from `get_embedding_info()`.
-- Stable point IDs (UUID derived from file path + section index) so re-runs update instead of duplicate.
-- Payload per chunk: text, file path, section heading, and the front matter fields (`title`, `doc_type`, `category`, `tags`, `resources`, `last_verified`).
-- Remove points whose source file no longer exists.
-- Print a summary (files, chunks, upserted, removed).
+- `search_knowledge(query, top_k=RAGConfig.TOP_K, doc_type=None, category=None, tags=None)`.
+- Embed the query with `get_embeddings().embed_query()` (task type `RETRIEVAL_QUERY`).
+- Reuse `get_qdrant_client()` and check embedding compatibility before searching.
+- Search with `client.query_points(collection_name, query=vector, query_filter=..., limit=top_k, with_payload=True)`; build the filter from the optional `doc_type`, `category` and `tags` arguments (payload indexes already exist).
+- Optional minimum score to drop irrelevant results (decide after looking at real scores in Step 6).
+- Return plain dicts: `text`, `score`, `source`, `section`, `title`, `doc_type`, `category`, `last_verified`, so Phase 5 can cite sources.
+- Missing collection or Qdrant unavailable: raise a clear exception (Phase 5 will turn it into a structured tool error, like 4.14).
 
-Verify in the Qdrant dashboard (`http://localhost:6333/dashboard`) and by running the script twice (same point count).
+Step 6: `test_retrieval.py` with a list of questions and the runbook each should return (for example "pod keeps restarting" → `runbooks/crashloopbackoff.md`, "container killed exit code 137" → `runbooks/oomkilled.md`), plus one filtered query (`doc_type="environment"`).
 
 ---
 
@@ -700,6 +760,22 @@ Swagger: `http://127.0.0.1:8000/docs`. Qdrant dashboard: `http://localhost:6333/
 | Stop, keep data | `docker compose down` |
 | Stop and delete all vectors | `docker compose down -v` (rebuild with ingestion) |
 | Upgrade | change the tag in `compose.yaml`, then `docker compose up -d` |
+
+## Knowledge Ingestion
+
+```bash
+python -m app.rag.ingest --dry-run
+```
+
+```bash
+python -m app.rag.ingest
+```
+
+Point count:
+
+```bash
+curl -s http://localhost:6333/collections/inframind_knowledge | python3 -m json.tool | grep points_count
+```
 
 ## Run Tests
 
@@ -783,9 +859,9 @@ Never commit `.env` or expose API keys.
 
 | # | Item | Details | Action |
 |---|---|---|---|
-| 1 | **Gemini API key committed in `.env-example`** | The template contains a real-looking `GEMINI_API_KEY` value and was pushed to the public repository (commit `d9e4404`). GitHub push protection did not block it. | **Urgent:** revoke the key in Google AI Studio, put a new key only in `.env`, blank the value in the template. Revoking is what protects you; removing it from history alone is not enough because the repo is public. |
+| 1 | **Gemini API key committed in the env template** | The template contains a real-looking `GEMINI_API_KEY` value and was pushed to the public repository (commit `d9e4404`). GitHub push protection did not block it. Commit `f5ed6ef` renamed the file to `.env.example` but did not remove the value (still present on 7 Dec 2026). | **Urgent:** revoke the key in Google AI Studio, put a new key only in `.env`, blank the value in `.env.example`. Revoking is what protects you; removing it from history alone is not enough because the repo is public. |
 | 2 | Environment documents are public | `knowledge/environment/` describes a real cluster (platform name, namespaces, workload names, versions) and is pushed to the public repository. | Decide: make the repository private, or remove the folder from git and add `knowledge/environment/` to `.gitignore` (ingestion still reads it from disk). |
-| 3 | Template file name and content | File is `.env-example`; the convention (and the docs) use `.env.example`. It is missing `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, `DATABASE_URL`, `DB_POOL_MAX_SIZE`, `KUBERNETES_CONNECTION_MODE` and the `EMBEDDING_*` variables, and has stray `(venv)` text after `OLLAMA_BASE_URL`. | Rename with `git mv`, fix content (see Section 10 table). |
+| 3 | Template content | Renamed to `.env.example` (done, `f5ed6ef`). It is still missing `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, `DATABASE_URL`, `DB_POOL_MAX_SIZE`, `KUBERNETES_CONNECTION_MODE` and the `EMBEDDING_*` variables, and has stray `(venv)` text after `OLLAMA_BASE_URL`. | Rename with `git mv`, fix content (see Section 10 table). |
 | 4 | Architecture knowledge documents are outdated | They were written from an older snapshot: `inframind-configuration.md` says there is no `.env.example` and no Qdrant or RAG code; `inframind-tools-and-errors.md` says the error categories are not implemented and that chat returns 500 for every failure (LLM failures now return 503, tool failures return 200 with an explanation). Wrong documents would make the agent give wrong answers. | Correct before Step 4, or re-generate them from the current code, then re-run `check_kb.py`. |
 | 5 | Cleanup pending | `app/persistence/__init__.py` contains a stray copy of `ConversationStore.__init__`; `app/llm/provider.py` is unused. | Empty the first, `git rm` the second. |
 | 6 | Stale comment in `compose.yaml` | The volume comment mentions reusing a `docker run` volume that never existed. | Remove the comment. |
@@ -818,8 +894,8 @@ Never commit `.env` or expose API keys.
 | Qdrant (Docker Compose) | Completed |
 | Embedding factory | Completed |
 | Knowledge base | Written; architecture docs need correction |
-| Ingestion | Next |
-| Retriever | Pending |
+| Ingestion | Implemented; tests T1–T7 not yet recorded |
+| Retriever | Next |
 | RAG + agent integration | Pending (Phase 5) |
 | React frontend | Pending |
 | Multi-cluster support | Future |
@@ -847,9 +923,21 @@ Completed:
 
 Found during review (see Section 12): a Gemini key in `.env-example` pushed publicly, public environment documents, outdated architecture documents, cleanup not yet done.
 
+### Session 5: Ingestion
+
+Completed:
+
+- Env template renamed to `.env.example` (`f5ed6ef`); key value not yet removed.
+- Phase 4 Step 4: `documents.py`, `vector_store.py`, `ingest.py` (`5694e85`); chunk settings 2000/200.
+
+Not done:
+
+- Ingestion tests T1–T7 (4.18).
+- Key removal from `.env.example`, repository visibility decision, cleanup (Section 12 items 1, 2, 5).
+
 ### Next Action
 
-Section 9: resolve the secret exposure, then Phase 4 Step 4 (ingestion).
+Section 9: finish the secret fix, verify Step 4, then Phase 4 Step 5 (retriever).
 
 ---
 
@@ -871,7 +959,8 @@ Section 9: resolve the secret exposure, then Phase 4 Step 4 (ingestion).
 | 7 Dec 2026 | Qdrant via Docker Compose | Completed |
 | 7 Dec 2026 | RAG config and embedding factory | Completed |
 | 7 Dec 2026 | Initial knowledge base and knowledge tools | Completed; corrections pending |
-| 7 Dec 2026 | Gemini key found in public `.env-example` | Action required |
+| 7 Dec 2026 | Gemini key found in public `.env-example` | Action required (file renamed, value still present) |
+| 7 Dec 2026 | Knowledge ingestion (chunking, Qdrant collection, incremental upsert) | Implemented; verification pending |
 
 Add a new entry whenever a meaningful development milestone is completed.
 
