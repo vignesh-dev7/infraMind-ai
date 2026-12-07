@@ -1,7 +1,40 @@
 
+from kubernetes.client.exceptions import ApiException
 from kubernetes.utils.quantity import parse_quantity
 
 from app.tools.kubernetes.connection import get_kubernetes_clients
+from app.tools.kubernetes.errors import MetricsUnavailableError
+
+
+METRICS_UNAVAILABLE_MESSAGE = (
+    "Metrics API (metrics.k8s.io) is not available; "
+    "metrics-server may be missing or not ready."
+)
+
+def _list_metrics(custom_api, plural, namespace=None):
+    """
+    Call the metrics.k8s.io API.
+
+    404 (metrics-server not installed) or 503 (not ready) raises
+    MetricsUnavailableError; other errors such as 403 pass through.
+    """
+    try:
+        if namespace:
+            return custom_api.list_namespaced_custom_object(
+                group="metrics.k8s.io",
+                version="v1beta1",
+                namespace=namespace,
+                plural=plural,
+            )
+        return custom_api.list_cluster_custom_object(
+            group="metrics.k8s.io",
+            version="v1beta1",
+            plural=plural,
+        )
+    except ApiException as exc:
+        if exc.status in (404, 503):
+            raise MetricsUnavailableError(METRICS_UNAVAILABLE_MESSAGE) from exc
+        raise
 
 
 def get_node_metrics():
@@ -15,11 +48,7 @@ def get_node_metrics():
     custom_api = clients["custom"]
     core_v1 = clients["core"]
 
-    metrics_response = custom_api.list_cluster_custom_object(
-        group="metrics.k8s.io",
-        version="v1beta1",
-        plural="nodes",
-    )
+    metrics_response = _list_metrics(custom_api, "nodes")
 
     nodes_response = core_v1.list_node()
 
@@ -90,19 +119,7 @@ def get_pod_metrics(namespace=None):
     clients = get_kubernetes_clients()
     custom_api = clients["custom"]
 
-    if namespace:
-        metrics_response = custom_api.list_namespaced_custom_object(
-            group="metrics.k8s.io",
-            version="v1beta1",
-            namespace=namespace,
-            plural="pods",
-        )
-    else:
-        metrics_response = custom_api.list_cluster_custom_object(
-            group="metrics.k8s.io",
-            version="v1beta1",
-            plural="pods",
-        )
+    metrics_response = _list_metrics(custom_api, "pods", namespace)
 
     result = []
 

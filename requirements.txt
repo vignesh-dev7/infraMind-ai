@@ -12,3 +12,4 @@ pydantic-settings
 python-dotenv
 httpx
 sqlalchemy>=2.0
+qdrant-client

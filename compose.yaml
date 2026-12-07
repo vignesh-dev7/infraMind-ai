@@ -1,0 +1,28 @@
+# Local development services for InfraMind AI.
+#
+#   docker compose up -d       start services
+#   docker compose ps          status
+#   docker compose logs -f     follow logs
+#   docker compose down        stop (data is kept)
+
+name: inframind
+
+services:
+  qdrant:
+    # Pin to the version shown by `curl -s http://localhost:6333`
+    # so every developer runs the same Qdrant.
+    image: qdrant/qdrant:v1.15.4
+    container_name: inframind-qdrant
+    restart: unless-stopped
+    ports:
+      # Bound to localhost only: local Qdrant has no authentication.
+      - "127.0.0.1:6333:6333"   # REST API + dashboard
+      - "127.0.0.1:6334:6334"   # gRPC
+    volumes:
+      - qdrant-data:/qdrant/storage
+
+volumes:
+  qdrant-data:
+    # Reuse the volume created by the earlier `docker run`,
+    # so already-stored vectors are kept.
+    name: inframind-qdrant-data
