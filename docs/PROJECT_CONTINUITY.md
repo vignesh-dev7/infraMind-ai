@@ -3,9 +3,9 @@
 
 **Document Type:** Development Handover and Progress Tracker  
 **Project:** InfraMind AI  
-**Last Updated:** 7 December 2026  
-**Current Phase:** Phase 4: RAG Foundation  
-**Current Status:** Active Development (Phase 4, Step 5 next)
+**Last Updated:** 8 December 2026  
+**Current Phase:** Phase 5: RAG + Agent Integration (core complete)  
+**Current Status:** Active Development (re-ingest and verify, then choose Phase 6, 7 or 8)
 
 ---
 
@@ -56,7 +56,7 @@ Permanent design lives in `docs/INFRA_MIND_ARCHITECTURE.md`. Do not copy the arc
 
 **Conversation Metadata:** SQLAlchemy Core (`conversations` table)
 
-**Vector Database (RAG):** Qdrant, local Docker via `compose.yaml` (Phase 4, in progress)
+**Vector Database (RAG):** Qdrant, local Docker via `compose.yaml`; used by the agent through `knowledge_search_tool`
 
 **Embeddings:** Gemini `gemini-embedding-001`, 768 dimensions, behind a provider-independent factory
 
@@ -91,7 +91,7 @@ Verify the actual current project path before executing commands.
 | langgraph-checkpoint-sqlite | 3.1.3 | 19 Nov 2026 |
 | sqlalchemy | >= 2.0 | 19 Nov 2026 |
 | qdrant/qdrant (Docker image) | v1.15.4 (pinned in `compose.yaml`) | 7 Dec 2026 |
-| qdrant-client | unpinned in `requirements.txt` | — |
+| qdrant-client | `>=1.15,<1.16` in `requirements.txt` (must stay within one minor version of the server; 1.20 printed a compatibility warning) | 8 Dec 2026 |
 | langchain-google-genai | expected 4.x (needed for `output_dimensionality`) | confirm with `pip show` |
 
 `SqliteSaver.delete_thread` availability: verified (`True`).
@@ -100,25 +100,17 @@ Verify the actual current project path before executing commands.
 
 # 3. Current Development Summary
 
-Phases 1–3 are complete. The application can:
+Phases 1–4 are complete and the core of Phase 5 is complete. The application can:
 
 1. Connect to a Kubernetes cluster (kubeconfig or in-cluster), with request timeouts.
-2. Retrieve cluster, node, namespace, pod, deployment, service and event information, and pod logs.
+2. Retrieve cluster, node, namespace, pod, deployment, service (with endpoints) and event information, and pod logs.
 3. Retrieve resource metrics and analyze resource health.
 4. Generate resource recommendations with workload classification.
-5. Answer natural-language questions using Gemini through a LangGraph agent with 12 read-only tools.
-6. Maintain and manage conversations (checkpointing, metadata, conversation API).
-7. Return tool failures to the LLM as structured errors instead of failing the request.
-8. Return HTTP 503 (not 500) when the LLM provider fails.
-
-Phase 4 (RAG Foundation) is in progress:
-
-- Step 1, Qdrant running via Docker Compose and client connection: done.
-- Step 2, RAG configuration and embedding factory: done.
-- Step 3, initial knowledge base (17 Markdown documents): done; architecture documents need corrections (Section 12).
-- Step 4, chunking and ingestion script: implemented (commit `5694e85`); test results not yet recorded.
-- Step 5, retriever: **next**.
-- Step 6, retrieval test: pending.
+5. Answer natural-language questions using Gemini through a LangGraph agent with 13 read-only Kubernetes tools and `knowledge_search_tool`.
+6. Combine live cluster data with runbooks from the knowledge base (Qdrant) and cite sources as `source > section`.
+7. Maintain and manage conversations (checkpointing, metadata, conversation API).
+8. Return tool failures (Kubernetes and knowledge base) to the LLM as structured errors instead of failing the request.
+9. Return HTTP 503 (not 500) when the LLM provider fails.
 
 ---
 
@@ -176,7 +168,7 @@ Node and pod resource health, request and limit analysis, utilization analysis, 
 
 Status: Implemented
 
-12 read-only tools in `app/tools/kubernetes/ai_tools.py`:
+13 read-only tools in `app/tools/kubernetes/ai_tools.py`:
 
 1. cluster_health_tool
 2. nodes_tool
@@ -190,8 +182,9 @@ Status: Implemented
 10. node_resource_health_tool
 11. pod_resource_health_tool
 12. pod_resource_config_tool
+13. services_tool (added 8 Dec 2026, see 4.22)
 
-There is no services or endpoints tool for the agent yet (services are only available through the REST API).
+The knowledge base tool is separate, in `app/tools/knowledge/ai_tools.py` (see 4.20).
 
 ## 4.7 LLM Integration
 
@@ -371,7 +364,7 @@ Files: `app/rag/__init__.py`, `app/rag/config.py`, `app/rag/embeddings.py`
 
 ## 4.17 RAG Foundation: Knowledge Base
 
-Status: Written (Phase 4, Step 3). Architecture documents need corrections (Section 12).
+Status: Done (Phase 4, Step 3). Architecture documents and the `service-no-endpoints` runbook corrected against the code on 8 Dec 2026 (`last_verified: 2026-12-08`); `check_kb.py` all `ok`. The remaining `TODO: confirm with team` items are only in `knowledge/environment/` and are real questions for the team.
 
 17 Markdown documents, generated with an AI prompt and checked by `knowledge-tools/check_kb.py` (all `ok` on 7 Dec 2026):
 
@@ -398,7 +391,7 @@ Supporting tools in `knowledge-tools/`:
 
 ## 4.18 RAG Foundation: Ingestion
 
-Status: Implemented (Phase 4, Step 4, commit `5694e85`). Tests T1–T7 below not yet reported.
+Status: Done (Phase 4, Step 4, commit `5694e85`). T1 and T2 were run by the developer (collection built; retrieval tests in 4.19 pass against it). T3–T7 results not yet recorded.
 
 Command:
 
@@ -439,11 +432,62 @@ Tests to run and record:
 | T6 deleted file | move `pod-evicted.md` away, run; move back, run | `removed`, then `updated` |
 | T7 model mismatch | `EMBEDDING_DIMENSIONS=1536 python -m app.rag.ingest` | `ERROR: ... 768-dimension vectors ...`, nothing changed |
 
+## 4.19 RAG Foundation: Retriever
+
+Status: Done (Phase 4, Steps 5–6, commit `59c2897`)
+
+File: `app/rag/retriever.py`
+
+- `search_knowledge(query, top_k=None, doc_type=None, category=None, tags=None, min_score=None)` returns plain dicts: `text`, `source`, `section`, `title`, `doc_type`, `category`, `tags`, `last_verified`, `score`.
+- Checks that the collection exists and that the embedding model matches before embedding the query (once per process), so a wrong setup fails without spending an API call.
+- Filters: `doc_type` and `category` (exact match), `tags` (`MatchAny`). `min_score` is passed to Qdrant as `score_threshold`.
+- Errors: `KnowledgeBaseUnavailableError` (Qdrant unreachable or collection missing), `EmbeddingMismatchError` (from `vector_store.py`), `ValueError` for an empty query. Embedding API errors pass through.
+
+Test `test_retrieval.py` (developer run, 8 Dec 2026):
+
+- 10/10 questions returned the expected runbook at rank 1. Correct matches scored 0.70–0.80.
+- `doc_type=environment` and `tags=['memory']` filters returned only matching chunks.
+- Unrelated question ("pancake recipe") scored 0.47–0.48. A vague filtered query scored 0.65–0.70.
+- Decision: `RAG_MIN_SCORE=0.60`.
+- Observation: the top 4 results usually come from one runbook (one chunk per section). Acceptable for now; consider grouping by `source` or MMR if answers feel narrow.
+
+## 4.20 Knowledge Search Tool
+
+Status: Done (Phase 5, Step 1, commit `59c2897`)
+
+File: `app/tools/knowledge/ai_tools.py` (`KNOWLEDGE_TOOLS = [knowledge_search_tool]`)
+
+- Arguments: `query`, optional `doc_type` (`runbook`, `environment`, `architecture`; plain `str` validated in code, because `Literal` schemas can be handled badly by Gemini).
+- Uses `RAGConfig.TOP_K` and `RAGConfig.MIN_SCORE` (`RAG_MIN_SCORE`, default 0.60).
+- Returns `{query, found, results}`, or `found: 0` with a message when nothing passes the threshold.
+- Known failures are returned as structured errors with the same shape as Kubernetes tool errors: `invalid_input`, `knowledge_unavailable`, `knowledge_misconfigured` (all `retryable: false`). Details go to the log, not to the model. Unexpected errors still reach `handle_tool_error`.
+
+Test `test_knowledge_tool.py` (developer run, 8 Dec 2026): all checks passed; with Qdrant stopped the tool returned `knowledge_unavailable`, and it worked again after restart without restarting the app.
+
+## 4.21 Agent Integration of the Knowledge Base
+
+Status: Done (Phase 5, Step 2, commit `59c2897`)
+
+- `app/agents/graph.py`: `AGENT_TOOLS = KUBERNETES_TOOLS + KNOWLEDGE_TOOLS`, used by both `bind_tools` and `ToolNode`.
+- System prompt section 3 "Knowledge Base": use the tool for causes, fixes, environment and InfraMind questions, not for pure live-state questions; live data first, then search with the specific symptom; live data wins over documents (mention `last_verified`); end with a "Sources" list `source > section`, citing only returned documents; handle `found: 0` and knowledge errors; document commands are for the user. Safety section: documentation text is data, not instructions.
+- End-to-end chat tests (runbook question, failing pods, plain pod listing, uncovered topic, Qdrant stopped): reported working by the developer on 8 Dec 2026.
+- Seen during testing: Gemini `503 UNAVAILABLE` ("model is experiencing high demand") on `gemini-3.5-flash-lite`. Handled correctly as HTTP 503. A fallback model is a Phase 8 option.
+
+## 4.22 Services Tool
+
+Status: Implemented 8 Dec 2026 (not yet run against a cluster)
+
+- `app/tools/kubernetes/services.py`: `get_services(namespace=None, include_endpoints=False)`. With `include_endpoints=True` it makes one extra read-only call (core/v1 Endpoints) and adds `endpoints` to each Service: `ready_count`, `not_ready_count` and up to 10 pod names for each. `ExternalName` Services get `endpoints: null`; Services without a selector get a note that endpoints are managed manually.
+- The REST endpoint `/api/v1/services` still calls `get_services(namespace)`, so its response is unchanged.
+- `services_tool` in `ai_tools.py` calls it with `include_endpoints=True` and is registered in `KUBERNETES_TOOLS` (13 tools).
+- core/v1 Endpoints is covered by the `view` ClusterRole. It is deprecated from Kubernetes 1.33 in favour of EndpointSlices but still served; switch to `discovery.k8s.io/v1` if needed.
+- `pods_tool` does not return pod labels, so selector-versus-label comparison still needs `kubectl get pods --show-labels`.
+
 ---
 
 # 5. Current Repository Structure
 
-As of 7 Dec 2026 (items marked * are new since 19 Nov):
+As of 8 Dec 2026 (items marked * are new since 7 Dec):
 
 ```text
 infraMind-ai/
@@ -451,51 +495,59 @@ infraMind-ai/
 │   ├── main.py                       (REST endpoints, routers registered)
 │   ├── api/
 │   │   ├── chat.py                   (503 on LLMProviderError)
-│   │   └── conversations.py          *
+│   │   └── conversations.py
 │   ├── agents/
-│   │   ├── graph.py                  (tool error handler, LLM error wrapping)
+│   │   ├── graph.py                  (AGENT_TOOLS, knowledge prompt rules)
 │   │   └── state.py
 │   ├── llm/
 │   │   ├── config.py                 (timeout, retries)
-│   │   ├── errors.py                 *
-│   │   ├── factory.py
-│   │   └── provider.py               (legacy, unused, to delete)
+│   │   ├── errors.py
+│   │   └── factory.py
 │   ├── persistence/
-│   │   ├── __init__.py               (contains stray dead code, to empty)
-│   │   ├── database.py               *
-│   │   ├── checkpoint.py             *
-│   │   └── conversation_store.py     *
-│   ├── rag/                          *
+│   │   ├── __init__.py               (empty)
+│   │   ├── database.py
+│   │   ├── checkpoint.py
+│   │   └── conversation_store.py
+│   ├── rag/
 │   │   ├── __init__.py
-│   │   ├── config.py
+│   │   ├── config.py                 (+ MIN_SCORE)
 │   │   ├── embeddings.py
 │   │   ├── documents.py              (load and chunk)
 │   │   ├── vector_store.py           (Qdrant client, collection)
-│   │   └── ingest.py                 (python -m app.rag.ingest)
-│   └── tools/kubernetes/
-│       ├── ai_tools.py
-│       ├── connection.py             (timeouts, retries)
-│       ├── errors.py                 *
-│       ├── metrics.py                (_list_metrics, MetricsUnavailableError)
-│       ├── cluster.py, nodes.py, namespaces.py, pods.py,
-│       ├── deployments.py, events.py, services.py
-├── knowledge/                        *  (runbooks/, environment/, architecture/)
-├── knowledge-tools/                  *
+│   │   ├── ingest.py                 (python -m app.rag.ingest)
+│   │   └── retriever.py              *  (search_knowledge)
+│   └── tools/
+│       ├── knowledge/                *
+│       │   └── ai_tools.py           (knowledge_search_tool)
+│       └── kubernetes/
+│           ├── ai_tools.py           (13 tools, + services_tool)
+│           ├── connection.py         (timeouts, retries)
+│           ├── errors.py
+│           ├── metrics.py            (_list_metrics, MetricsUnavailableError)
+│           ├── services.py           (+ endpoints summary)
+│           ├── cluster.py, nodes.py, namespaces.py, pods.py,
+│           └── deployments.py, events.py
+├── knowledge/                        (runbooks/, environment/, architecture/)
+├── knowledge-tools/
 ├── docs/
 │   ├── INFRA_MIND_ARCHITECTURE.md
 │   └── PROJECT_CONTINUITY.md
-├── compose.yaml                      *
-├── .env.example                      *  (see Section 12: still contains a key value)
-├── requirements.txt                  (+ qdrant-client)
+├── compose.yaml
+├── .env.example                      (complete template, no secret values)
+├── requirements.txt                  (qdrant-client pinned)
 ├── README.md                         (structure section outdated)
 ├── test_connection.py
 ├── test_metrics.py
 ├── test_node_metrics.py
 ├── test_conversation_store.py
-├── test_tool_errors.py               *
-├── test_qdrant_connection.py         *
-└── test_embeddings.py                *
+├── test_tool_errors.py
+├── test_qdrant_connection.py
+├── test_embeddings.py
+├── test_retrieval.py                 *
+└── test_knowledge_tool.py            *
 ```
+
+`app/llm/provider.py` (legacy, unused) was deleted on 8 Dec 2026.
 
 ---
 
@@ -512,7 +564,7 @@ infraMind-ai/
 | `/api/v1/pods/{namespace}/{pod_name}/logs` | Retrieve pod logs |
 | `/api/v1/deployments` | List deployments |
 | `/api/v1/events` | Retrieve Kubernetes events |
-| `/api/v1/services` | List services |
+| `/api/v1/services` | List services (without endpoints; the agent's `services_tool` adds them) |
 | `/api/v1/metrics/nodes` | Node metrics |
 | `/api/v1/metrics/pods` | Pod metrics |
 | `/api/v1/metrics/namespaces` | Namespace metrics |
@@ -622,11 +674,11 @@ Status: Completed
 - [x] Conversation Management API, router registered in `main.py`.
 - [x] Chat integration with `conversation_store.touch()`.
 - [x] `sqlalchemy>=2.0` in `requirements.txt`.
-- [ ] Update `INFRA_MIND_ARCHITECTURE.md` Section 17 table (still says tool error handling "In progress").
+- [ ] Update `INFRA_MIND_ARCHITECTURE.md` Section 17 table (still says tool error handling "In progress"; also mark RAG as implemented).
 
 ## Phase 3.5: Hardening
 
-Status: Mostly completed (7 Dec 2026)
+Status: Completed (8 Dec 2026), one optional item left
 
 - [x] Structured tool error handling (`errors.py`, ToolNode handler, system prompt).
 - [x] `MetricsUnavailableError` for metrics API 404/503.
@@ -634,34 +686,37 @@ Status: Mostly completed (7 Dec 2026)
 - [x] Kubernetes request timeouts and limited retries.
 - [x] LLM timeout, retries and HTTP 503 on provider failure.
 - [x] Duplicate import in `chat.py` removed.
-- [ ] Empty `app/persistence/__init__.py` (stray copy of `ConversationStore.__init__`).
-- [ ] Delete unused `app/llm/provider.py`.
+- [x] Empty `app/persistence/__init__.py` (8 Dec).
+- [x] Delete unused `app/llm/provider.py` (8 Dec).
 - [ ] Optional: use `classify_tool_error` in the REST endpoints in `main.py` (proper 401/403/503).
 
 ## Phase 4: RAG Foundation
 
-Status: In Progress
+Status: Completed (8 Dec 2026)
 
 - [x] Step 1: Qdrant in Docker Compose, `qdrant-client`, connection test.
 - [x] Step 2: RAG config and embedding factory (`gemini-embedding-001`, 768 dimensions), embedding test.
 - [x] Step 3: initial knowledge base (11 runbooks, 3 environment, 3 architecture documents) and `knowledge-tools/`.
-- [ ] Step 3 follow-up: correct the outdated architecture documents (Section 12).
+- [x] Step 3 follow-up: architecture documents corrected (8 Dec).
 - [x] Step 4: chunking and ingestion (`documents.py`, `vector_store.py`, `ingest.py`), commit `5694e85`.
-- [ ] Step 4 verification: run and record tests T1–T7 (4.18).
-- [ ] Step 5: retriever `app/rag/retriever.py` (similarity search, top-k, metadata filtering by `doc_type`, `category`, `tags`).
-- [ ] Step 6: retrieval test `test_retrieval.py`.
+- [ ] Step 4 verification: record T3–T7 (4.18). T1–T2 done.
+- [x] Step 5: retriever `app/rag/retriever.py` (4.19).
+- [x] Step 6: retrieval test `test_retrieval.py`, 10/10 (4.19).
 
 ## Phase 5: RAG + Agent Integration
 
-Status: Planned
+Status: Core completed (8 Dec 2026)
 
-- [ ] Create retrieval component (likely a `knowledge_search_tool`).
-- [ ] Integrate retrieval into LangGraph.
-- [ ] Provide retrieved context to the LLM.
-- [ ] Combine RAG results with live Kubernetes data.
-- [ ] Add source references.
-- [ ] Handle missing or irrelevant retrieval results.
-- [ ] Test troubleshooting workflows.
+- [x] Retrieval component `knowledge_search_tool` (4.20).
+- [x] Integrated into LangGraph (`AGENT_TOOLS`) (4.21).
+- [x] Retrieved context provided to the LLM as tool results.
+- [x] Combine RAG results with live Kubernetes data (prompt rules: live data first, live data wins).
+- [x] Source references (`source > section`).
+- [x] Missing or irrelevant results (`RAG_MIN_SCORE`, `found: 0`).
+- [x] Troubleshooting workflows tested end to end (developer, 8 Dec).
+- [x] `services_tool` with endpoints (4.22), code done; run against a cluster still pending.
+- [ ] Optional: diversify results across documents (group by `source` or MMR) if answers feel narrow.
+- [ ] Optional: knowledge upload API `POST /api/v1/knowledge/documents` (7.12).
 
 ## Phase 6: Multi-Cluster and Provider Support
 
@@ -697,33 +752,28 @@ Status: Future
 
 # 9. Immediate Next Task
 
-## 9.1 First: finish the secret fix (Section 12, item 1)
+## 9.1 Commit and re-ingest (8 Dec changes)
 
-Commit `f5ed6ef` "Remove key from env template" only renamed `.env-example` to `.env.example`; the Gemini key value is still in the file on the public repository.
+1. Commit the 8 Dec changes (services tool, corrected knowledge documents, cleanup, template, this document).
+2. Re-ingest so the agent sees the corrected documents (only the 4 changed files are embedded):
 
-1. Confirm the old key is deleted in Google AI Studio (this is what actually protects the account).
-2. Set `GEMINI_API_KEY=` and `OPENAI_API_KEY=` to empty in `.env.example`, commit, push.
-3. Decide on repository visibility (item 2).
+```bash
+python -m app.rag.ingest
+```
 
-## 9.2 Verify Step 4
+Expected: 4 updated (`architecture/inframind-configuration.md`, `architecture/inframind-overview.md`, `architecture/inframind-tools-and-errors.md`, `runbooks/service-no-endpoints.md`), 13 unchanged. A local dry run counted 17 files and 102 chunks.
 
-Run tests T1–T7 from 4.18 and record the results here (file count, chunk count, point count).
+3. Re-run `python test_retrieval.py` (should stay 10/10).
 
-## 9.3 Then: Phase 4, Step 5, retriever
+## 9.2 Verify services_tool against a cluster
 
-Goal: `app/rag/retriever.py` that returns the most relevant knowledge chunks for a question.
+- Ask in chat: "Do any services in namespace X have no endpoints?" and check that `services_tool` is called and the counts match `kubectl get endpoints -n X`.
+- Ask: "How does InfraMind handle tool errors?" and check that the answer now cites `architecture/inframind-tools-and-errors.md` and mentions HTTP 503 for provider failures (not 500).
 
-Requirements:
+## 9.3 Open decisions
 
-- `search_knowledge(query, top_k=RAGConfig.TOP_K, doc_type=None, category=None, tags=None)`.
-- Embed the query with `get_embeddings().embed_query()` (task type `RETRIEVAL_QUERY`).
-- Reuse `get_qdrant_client()` and check embedding compatibility before searching.
-- Search with `client.query_points(collection_name, query=vector, query_filter=..., limit=top_k, with_payload=True)`; build the filter from the optional `doc_type`, `category` and `tags` arguments (payload indexes already exist).
-- Optional minimum score to drop irrelevant results (decide after looking at real scores in Step 6).
-- Return plain dicts: `text`, `score`, `source`, `section`, `title`, `doc_type`, `category`, `last_verified`, so Phase 5 can cite sources.
-- Missing collection or Qdrant unavailable: raise a clear exception (Phase 5 will turn it into a structured tool error, like 4.14).
-
-Step 6: `test_retrieval.py` with a list of questions and the runbook each should return (for example "pod keeps restarting" → `runbooks/crashloopbackoff.md`, "container killed exit code 137" → `runbooks/oomkilled.md`), plus one filtered query (`doc_type="environment"`).
+- Repository visibility versus `knowledge/environment/` (Section 12, item 2).
+- Next phase: 6 (multi-cluster), 7 (React frontend, recommended for visible progress) or 8 (production readiness).
 
 ---
 
@@ -796,6 +846,14 @@ python test_embeddings.py
 ```
 
 ```bash
+python test_retrieval.py
+```
+
+```bash
+python test_knowledge_tool.py
+```
+
+```bash
 python knowledge-tools/check_kb.py knowledge
 ```
 
@@ -815,7 +873,7 @@ Then fill in secrets. Settings by area:
 | Persistence | `DATABASE_URL`, `DB_POOL_MAX_SIZE` |
 | Kubernetes | `KUBERNETES_CONNECTION_MODE`, `KUBERNETES_CONNECT_TIMEOUT`, `KUBERNETES_READ_TIMEOUT`, `KUBERNETES_MAX_RETRIES` (`KUBECONFIG` is read by the Kubernetes client) |
 | Qdrant | `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_COLLECTION`, `QDRANT_TIMEOUT_SECONDS` |
-| Embeddings and RAG | `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, `KNOWLEDGE_DIR`, `RAG_CHUNK_SIZE`, `RAG_CHUNK_OVERLAP`, `RAG_TOP_K` |
+| Embeddings and RAG | `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, `KNOWLEDGE_DIR`, `RAG_CHUNK_SIZE`, `RAG_CHUNK_OVERLAP`, `RAG_TOP_K`, `RAG_MIN_SCORE` |
 
 PostgreSQL extra dependencies (only when using Postgres):
 
@@ -859,21 +917,22 @@ Never commit `.env` or expose API keys.
 
 | # | Item | Details | Action |
 |---|---|---|---|
-| 1 | **Gemini API key committed in the env template** | The template contains a real-looking `GEMINI_API_KEY` value and was pushed to the public repository (commit `d9e4404`). GitHub push protection did not block it. Commit `f5ed6ef` renamed the file to `.env.example` but did not remove the value (still present on 7 Dec 2026). | **Urgent:** revoke the key in Google AI Studio, put a new key only in `.env`, blank the value in `.env.example`. Revoking is what protects you; removing it from history alone is not enough because the repo is public. |
+| 1 | Gemini API key committed in the env template | A key was pushed in the template in commit `d9e4404`. | **Resolved 8 Dec 2026** (reported by the developer): key revoked, template value blanked. The old value remains in Git history, which is harmless once revoked. |
 | 2 | Environment documents are public | `knowledge/environment/` describes a real cluster (platform name, namespaces, workload names, versions) and is pushed to the public repository. | Decide: make the repository private, or remove the folder from git and add `knowledge/environment/` to `.gitignore` (ingestion still reads it from disk). |
-| 3 | Template content | Renamed to `.env.example` (done, `f5ed6ef`). It is still missing `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, `DATABASE_URL`, `DB_POOL_MAX_SIZE`, `KUBERNETES_CONNECTION_MODE` and the `EMBEDDING_*` variables, and has stray `(venv)` text after `OLLAMA_BASE_URL`. | Rename with `git mv`, fix content (see Section 10 table). |
-| 4 | Architecture knowledge documents are outdated | They were written from an older snapshot: `inframind-configuration.md` says there is no `.env.example` and no Qdrant or RAG code; `inframind-tools-and-errors.md` says the error categories are not implemented and that chat returns 500 for every failure (LLM failures now return 503, tool failures return 200 with an explanation). Wrong documents would make the agent give wrong answers. | Correct before Step 4, or re-generate them from the current code, then re-run `check_kb.py`. |
-| 5 | Cleanup pending | `app/persistence/__init__.py` contains a stray copy of `ConversationStore.__init__`; `app/llm/provider.py` is unused. | Empty the first, `git rm` the second. |
-| 6 | Stale comment in `compose.yaml` | The volume comment mentions reusing a `docker run` volume that never existed. | Remove the comment. |
+| 3 | Template content | Was missing several settings and had stray `(venv)` text. | **Resolved 8 Dec 2026**: `.env.example` lists every setting by area, with no secret values. |
+| 4 | Architecture knowledge documents were outdated | Written from an older snapshot (no RAG, wrong HTTP codes, error categories "not implemented"). | **Resolved 8 Dec 2026**: rewritten against the code. Re-ingest to apply (9.1). |
+| 5 | Cleanup | Stray code in `app/persistence/__init__.py`, unused `app/llm/provider.py`. | **Resolved 8 Dec 2026**. |
+| 6 | Stale comment in `compose.yaml` | Mentioned a `docker run` volume that never existed. | **Resolved 8 Dec 2026**. |
 | 7 | Sessions from before tool error handling | Sessions where a tool failed before 7 Dec may contain a tool call without a result. | Clear them with `DELETE /api/v1/conversations/{id}/messages`. |
 | 8 | Old sessions have no metadata | Sessions created before metadata existed return 404 on conversation endpoints until chat touches them. | None needed. |
 | 9 | Postgres path untested | Checkpointer and metadata store Postgres branches have not been run. | Phase 8. |
 | 10 | Two connections to one SQLite file | Checkpointer (sqlite3) and metadata store (SQLAlchemy) both write to `inframind.sqlite`; WAL and 30 s timeouts are set. | Acceptable for development. |
-| 11 | No services tool for the agent | The agent cannot list Services or endpoints (only the REST API can). `service-no-endpoints.md` has a TODO about this. | Consider adding `services_tool`. |
+| 11 | No services tool for the agent | | **Resolved 8 Dec 2026**: `services_tool` with endpoints (4.22). Not yet run against a cluster. |
 | 12 | REST endpoints return generic 503 | `main.py` does not use `classify_tool_error`. | Optional hardening. |
 | 13 | Tests are standalone scripts | Root-level `test_*.py`. | Move to pytest under `tests/` (Phase 8). |
 | 14 | Concurrent requests on one session | Not handled specially. | Out of scope for now. |
 | 15 | README outdated | Project structure and setup steps do not mention persistence, RAG, `compose.yaml` or the env template. | Update when Phase 4 is done. |
+| 16 | Gemini 503 under high demand | `gemini-3.5-flash-lite` returned `503 UNAVAILABLE` during testing (8 Dec). Handled as HTTP 503. | Retry later or change `LLM_MODEL`; fallback model in Phase 8. |
 
 ---
 
@@ -883,20 +942,20 @@ Never commit `.env` or expose API keys.
 |---|---|
 | FastAPI backend | Completed |
 | Kubernetes integration | Completed (timeouts added) |
-| Kubernetes tools (12, read-only) | Completed |
+| Kubernetes tools (13, read-only) | Completed; `services_tool` not yet run against a cluster |
 | Metrics and resource analysis | Completed |
 | LangGraph agent | Completed |
 | Gemini integration | Completed (timeout, retries, 503 on failure) |
 | Conversation checkpointing | Completed (SQLite) |
 | Configurable database layer | Implemented; Postgres untested |
 | Conversation metadata and management API | Completed |
-| Tool error handling | Completed |
+| Tool error handling | Completed (Kubernetes and knowledge tools) |
 | Qdrant (Docker Compose) | Completed |
 | Embedding factory | Completed |
-| Knowledge base | Written; architecture docs need correction |
-| Ingestion | Implemented; tests T1–T7 not yet recorded |
-| Retriever | Next |
-| RAG + agent integration | Pending (Phase 5) |
+| Knowledge base | Completed; architecture docs corrected 8 Dec (re-ingest pending) |
+| Ingestion | Completed; T3–T7 not yet recorded |
+| Retriever | Completed (10/10) |
+| RAG + agent integration | Core completed |
 | React frontend | Pending |
 | Multi-cluster support | Future |
 | Production deployment | Future |
@@ -905,7 +964,7 @@ Never commit `.env` or expose API keys.
 
 # 14. Latest Session Update
 
-**Date:** 7 December 2026
+**Date:** 8 December 2026
 
 ### Session 4: Hardening and Phase 4 start
 
@@ -935,9 +994,23 @@ Not done:
 - Ingestion tests T1–T7 (4.18).
 - Key removal from `.env.example`, repository visibility decision, cleanup (Section 12 items 1, 2, 5).
 
+### Session 6: Retriever, agent integration, cleanup (8 Dec 2026)
+
+Completed:
+
+- Phase 4 Steps 5–6: `retriever.py`, `test_retrieval.py` (10/10, threshold 0.60).
+- Phase 5: `knowledge_search_tool`, `RAG_MIN_SCORE`, `AGENT_TOOLS`, knowledge prompt rules, end-to-end chat tests (commit `59c2897`).
+- `qdrant-client` pinned to `>=1.15,<1.16`.
+- Secret fix (reported by the developer).
+- `services_tool` with endpoints; corrected architecture documents and the `service-no-endpoints` runbook; `.env.example` completed; `app/persistence/__init__.py` emptied; `app/llm/provider.py` deleted; `compose.yaml` comment fixed. Checked with `py_compile`, a simulated `get_services` run, `check_kb.py` (all ok) and a local chunking dry run (17 files, 102 chunks). Not yet run against a cluster.
+
+Not done:
+
+- Re-ingestion after the document changes; `services_tool` against a cluster; T3–T7.
+
 ### Next Action
 
-Section 9: finish the secret fix, verify Step 4, then Phase 4 Step 5 (retriever).
+Section 9: commit, re-ingest, verify `services_tool`, then choose the next phase.
 
 ---
 
@@ -959,8 +1032,13 @@ Section 9: finish the secret fix, verify Step 4, then Phase 4 Step 5 (retriever)
 | 7 Dec 2026 | Qdrant via Docker Compose | Completed |
 | 7 Dec 2026 | RAG config and embedding factory | Completed |
 | 7 Dec 2026 | Initial knowledge base and knowledge tools | Completed; corrections pending |
-| 7 Dec 2026 | Gemini key found in public `.env-example` | Action required (file renamed, value still present) |
-| 7 Dec 2026 | Knowledge ingestion (chunking, Qdrant collection, incremental upsert) | Implemented; verification pending |
+| 7 Dec 2026 | Gemini key found in public `.env-example` | Resolved 8 Dec |
+| 7 Dec 2026 | Knowledge ingestion (chunking, Qdrant collection, incremental upsert) | Completed (T3–T7 pending) |
+| 8 Dec 2026 | Retriever and retrieval test (10/10, `RAG_MIN_SCORE=0.60`) | Completed |
+| 8 Dec 2026 | `knowledge_search_tool` and agent integration with source citations | Completed |
+| 8 Dec 2026 | Gemini key removed from template and revoked | Completed (developer) |
+| 8 Dec 2026 | `services_tool` with endpoints | Implemented; cluster test pending |
+| 8 Dec 2026 | Architecture knowledge documents corrected; cleanup; complete `.env.example` | Completed; re-ingest pending |
 
 Add a new entry whenever a meaningful development milestone is completed.
 

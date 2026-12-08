@@ -5,6 +5,7 @@ from app.tools.kubernetes.nodes import get_nodes
 from app.tools.kubernetes.pods import get_pods
 from app.tools.kubernetes.deployments import get_deployments
 from app.tools.kubernetes.events import get_events
+from app.tools.kubernetes.services import get_services
 from app.tools.kubernetes.metrics import (
     get_node_metrics,
     get_pod_metrics,
@@ -89,6 +90,15 @@ def pod_resource_config_tool(namespace: str = None) -> dict:
     """Analyze pod resource requests, limits, and actual CPU and memory usage."""
     return get_pod_resource_config_analysis(namespace)
 
+
+@tool
+def services_tool(namespace: str = None) -> dict:
+    """Retrieve Kubernetes Services with their type, ports, target ports,
+    selector, and the ready and not-ready pods behind each Service
+    (endpoints). Optionally filter by namespace. Use it when a Service does
+    not route traffic, returns connection refused, or has no endpoints."""
+    return get_services(namespace, include_endpoints=True)
+
 KUBERNETES_TOOLS = [
     cluster_health_tool,
     nodes_tool,
@@ -102,4 +112,5 @@ KUBERNETES_TOOLS = [
     node_resource_health_tool,
     pod_resource_health_tool,
     pod_resource_config_tool,
+    services_tool,
 ]

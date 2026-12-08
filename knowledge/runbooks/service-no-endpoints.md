@@ -4,7 +4,7 @@ doc_type: runbook
 category: networking
 tags: [service, endpoints, selector, readiness, networking, connection-refused]
 resources: [Service, EndpointSlice, Pod, Deployment]
-last_verified: 2026-12-07
+last_verified: 2026-12-08
 ---
 
 # Service Has No Endpoints
@@ -57,4 +57,4 @@ Services without endpoints can be prevented by keeping labels and ports consiste
 
 ## How InfraMind helps
 
-InfraMind AI helps investigate Services with no endpoints with its read-only tools. `pods_tool` shows whether the pods behind the Service are running and ready, and which ones are crashing or waiting. `deployments_tool` shows whether the backing Deployment has zero desired replicas or unavailable replicas, and includes its conditions. `events_tool` with `event_type` set to `Warning` surfaces readiness probe failures and other pod problems that keep pods out of the endpoints. InfraMind's REST API also has a services endpoint that returns each Service's type, ports, target ports and selector, but there is no services tool for the chat agent yet. TODO: confirm with team whether a services or endpoints tool has been added to the agent. Selector and port fixes must be made by an operator.
+InfraMind AI helps investigate Services with no endpoints with its read-only tools. `services_tool` returns each Service's type, ports, target ports and selector, plus its endpoints: the number of ready and not-ready addresses and the names of the pods behind them. Zero ready and zero not-ready addresses points to a selector that matches no pod or a Deployment scaled to zero. Not-ready addresses point to pods failing their readiness probe. `pods_tool` shows whether the pods are running and ready, and which ones are crashing or waiting, but it does not return pod labels, so comparing the selector with the labels still needs `kubectl get pods -n <namespace> --show-labels`. `deployments_tool` shows zero desired replicas or unavailable replicas, and `events_tool` with `event_type` set to `Warning` surfaces readiness probe failures. Selector and port fixes must be made by an operator.

@@ -23,6 +23,6 @@ services:
 
 volumes:
   qdrant-data:
-    # Reuse the volume created by the earlier `docker run`,
-    # so already-stored vectors are kept.
+    # Fixed name so the data survives `docker compose down`
+    # and is easy to find with `docker volume ls`.
     name: inframind-qdrant-data
