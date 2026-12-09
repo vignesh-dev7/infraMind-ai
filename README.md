@@ -63,7 +63,9 @@ infraMind-ai/
 │   ├── test_*.py                    Standalone test scripts
 │   ├── requirements.txt
 │   └── .env.example                 Configuration template
-├── frontend/                        React + TypeScript + MUI web app (Phase 7, in progress)
+├── frontend/                        React + TypeScript + MUI web app: live dashboard and chat
+│   └── src/                         api/ (typed client), features/dashboard, features/chat,
+│                                    features/assistant (drawer), components/, theme/
 ├── docs/                            Architecture and continuity documents
 ├── compose.yaml                     Qdrant for local development
 ├── README.md
@@ -155,7 +157,14 @@ INFRAMIND_API_URL=http://<backend-ip>:8000 npm run dev
 
 Other scripts: `npm run build`, `npm run preview`, `npm run lint`, `npm run typecheck`, `npm run format`.
 
-Note: `package-lock.json` currently resolves packages from a private npm registry, so `npm install` needs the same registry access in `~/.npmrc` (see Known Issue 17 in `docs/PROJECT_CONTINUITY.md`).
+The web app has two views:
+
+- **Overview** (`/dashboard`): cluster health, node and namespace usage, pod phases, recent warning events and resource recommendations from the live cluster, with a namespace filter and auto refresh. Panels whose data cannot be loaded (for example metrics-server not running) say "unavailable" instead of showing zeros.
+- **Conversations** (`/chat`): chat with the agent and manage conversations (search, rename, clear, delete). The same chat is available on every page from the "Ask InfraMind" drawer (Ctrl/⌘+K).
+
+The backend, Qdrant and a cluster must be running for live data.
+
+Notes: `package-lock.json` resolves packages from public npm (`registry.npmjs.org`). Do not run `npm` with `sudo`; a root-owned `node_modules` makes `npm run build` fail (Known Issue 18 in `docs/PROJECT_CONTINUITY.md`).
 
 ## 7. Using the Chat API
 
@@ -255,7 +264,7 @@ python test_knowledge_tool.py
 - [x] Phase 5: RAG + agent integration (knowledge_search_tool, source citations)
 - [ ] Controlled cluster actions with approval (design in progress)
 - [ ] Phase 6: Multi-cluster and provider support (EKS, AKS, GKE, on-premises)
-- [ ] Phase 7: React frontend
+- [ ] Phase 7: React frontend and Docker deployment (in progress: live dashboard and chat done; tool visibility and Docker images next)
 - [ ] Phase 8: Production readiness (auth, Docker image, Kubernetes manifests, pytest, monitoring)
 
 ## 13. Security
@@ -269,4 +278,4 @@ python test_knowledge_tool.py
 
 **Project:** InfraMind AI  
 **Category:** AI / Kubernetes / DevOps  
-**Current Stage:** Phase 5 complete (RAG + agent integration)
+**Current Stage:** Phase 7 in progress (web dashboard and chat connected to the backend)

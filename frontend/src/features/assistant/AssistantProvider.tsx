@@ -18,6 +18,10 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
     layout.assistantWidth,
   );
   const [draft, setDraft] = useState('');
+  const [sessionId, setSessionId] = usePersistentState<string | null>(
+    'inframind.assistant.session',
+    null,
+  );
 
   const openAssistant = useCallback(() => setOpen(true), [setOpen]);
   const closeAssistant = useCallback(() => setOpen(false), [setOpen]);
@@ -48,14 +52,27 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
       open,
       width: clampWidth(storedWidth),
       draft,
+      sessionId,
       openAssistant,
       closeAssistant,
       toggleAssistant,
       setWidth,
       setDraft,
+      setSessionId,
       ask,
     }),
-    [open, storedWidth, draft, openAssistant, closeAssistant, toggleAssistant, setWidth, ask],
+    [
+      open,
+      storedWidth,
+      draft,
+      sessionId,
+      openAssistant,
+      closeAssistant,
+      toggleAssistant,
+      setWidth,
+      setSessionId,
+      ask,
+    ],
   );
 
   return <AssistantContext.Provider value={value}>{children}</AssistantContext.Provider>;

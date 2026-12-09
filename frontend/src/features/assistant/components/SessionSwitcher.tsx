@@ -1,22 +1,23 @@
-import AddRounded from '@mui/icons-material/AddRounded';
 import ExpandMoreRounded from '@mui/icons-material/ExpandMoreRounded';
-import SearchRounded from '@mui/icons-material/SearchRounded';
-import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import ButtonBase from '@mui/material/ButtonBase';
-import Divider from '@mui/material/Divider';
-import InputAdornment from '@mui/material/InputAdornment';
 import Popover from '@mui/material/Popover';
-import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 
-/**
- * Title button that opens the conversation switcher. The list is connected to
- * the Conversation API in a later step; for now it shows the empty layout.
- */
-export function SessionSwitcher({ title }: { title: string }) {
+import { useAssistant } from '@/features/assistant/assistantContext';
+import { ConversationList } from '@/features/chat/components/ConversationList';
+import { useConversationList } from '@/features/chat/useChat';
+
+/** Drawer title button: shows the active conversation and opens the switcher. */
+export function SessionSwitcher() {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const { sessionId, setSessionId } = useAssistant();
+  const list = useConversationList();
+  const title =
+    (sessionId && list.data?.conversations.find((c) => c.session_id === sessionId)?.title) ||
+    'New conversation';
+
+  const close = () => setAnchor(null);
 
   return (
     <>
@@ -45,35 +46,23 @@ export function SessionSwitcher({ title }: { title: string }) {
       <Popover
         open={Boolean(anchor)}
         anchorEl={anchor}
-        onClose={() => setAnchor(null)}
+        onClose={close}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-        slotProps={{ paper: { sx: { width: 340, mt: 1 } } }}
+        slotProps={{ paper: { sx: { width: 340, height: 460, mt: 1 } } }}
       >
-        <Box sx={{ p: 2.5, display: 'grid', gap: 2 }}>
-          <TextField
-            placeholder="Search conversations"
-            fullWidth
-            autoFocus
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchRounded sx={{ fontSize: 16 }} />
-                  </InputAdornment>
-                ),
-              },
-            }}
-          />
-          <Button variant="outlined" startIcon={<AddRounded />} fullWidth>
-            New conversation
-          </Button>
-        </Box>
-        <Divider />
-        <Box sx={{ px: 4, py: 6, textAlign: 'center' }}>
-          <Typography variant="body2" color="text.secondary">
-            No conversations yet
-          </Typography>
-        </Box>
+        <ConversationList
+          activeId={sessionId}
+          autoFocusSearch
+          onSelect={(id) => {
+            setSessionId(id);
+            close();
+          }}
+          onNew={() => {
+            setSessionId(null);
+            close();
+          }}
+          onActiveDeleted={() => setSessionId(null)}
+        />
       </Popover>
     </>
   );

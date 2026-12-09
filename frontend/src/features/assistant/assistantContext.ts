@@ -5,11 +5,14 @@ export interface AssistantContextValue {
   width: number;
   /** Text waiting in the composer, e.g. a question prepared by a dashboard action. */
   draft: string;
+  /** Conversation shown in the drawer; null starts a new one. Remembered across reloads. */
+  sessionId: string | null;
   openAssistant: () => void;
   closeAssistant: () => void;
   toggleAssistant: () => void;
   setWidth: (width: number) => void;
   setDraft: (draft: string) => void;
+  setSessionId: (sessionId: string | null) => void;
   /** Open the drawer with a prepared question. */
   ask: (question: string) => void;
 }

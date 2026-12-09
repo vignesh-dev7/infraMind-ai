@@ -1,21 +1,33 @@
-import AddRounded from '@mui/icons-material/AddRounded';
 import ForumOutlined from '@mui/icons-material/ForumOutlined';
-import SearchRounded from '@mui/icons-material/SearchRounded';
 import Box from '@mui/material/Box';
-import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
-import InputAdornment from '@mui/material/InputAdornment';
-import TextField from '@mui/material/TextField';
-import Typography from '@mui/material/Typography';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 
+import { paths } from '@/app/paths';
 import { EmptyState } from '@/components/states/EmptyState';
-import { Composer } from '@/features/chat/components/Composer';
+import { useAssistant } from '@/features/assistant/assistantContext';
+import { ChatThread } from '@/features/chat/components/ChatThread';
+import { ConversationList } from '@/features/chat/components/ConversationList';
 import { layout } from '@/theme';
 
-/** Full-page conversations view. Connected to the API in later steps. */
+/** Full-page conversations view. The URL holds the active session. */
 export function ChatPage() {
+  const { sessionId: routeSession } = useParams();
+  const sessionId = routeSession ?? null;
+  const navigate = useNavigate();
+  const { setSessionId: setAssistantSession } = useAssistant();
   const [draft, setDraft] = useState('');
+
+  // The drawer follows the conversation open here, so "expand" and back stay in sync.
+  useEffect(() => {
+    if (sessionId) setAssistantSession(sessionId);
+  }, [sessionId, setAssistantSession]);
+
+  const open = (id: string | null) => {
+    if (!id) setAssistantSession(null);
+    navigate(id ? paths.chatSession(id) : paths.chat);
+  };
 
   return (
     <Card
@@ -35,49 +47,34 @@ export function ChatPage() {
           minHeight: 0,
         }}
       >
-        <Box sx={{ p: 3, display: 'grid', gap: 2, borderBottom: 1, borderColor: 'border.subtle' }}>
-          <Button variant="outlined" startIcon={<AddRounded />} fullWidth>
-            New conversation
-          </Button>
-          <TextField
-            placeholder="Search"
-            fullWidth
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <SearchRounded sx={{ fontSize: 16 }} />
-                  </InputAdornment>
-                ),
-              },
-            }}
-          />
-        </Box>
-        <Box sx={{ flex: 1, display: 'grid', placeItems: 'center', p: 4 }}>
-          <Typography variant="body2" color="text.secondary">
-            No conversations yet
-          </Typography>
-        </Box>
+        <ConversationList
+          activeId={sessionId}
+          onSelect={(id) => open(id)}
+          onNew={() => open(null)}
+          onActiveDeleted={() => open(null)}
+        />
       </Box>
 
-      <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0 }}>
-        <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-          <EmptyState
-            icon={<ForumOutlined />}
-            title="Start a conversation"
-            description="Ask about cluster health, failing workloads or resource usage. Answers combine live cluster data with your runbooks and cite their sources."
-          />
-        </Box>
-        <Box sx={{ p: 4, borderTop: 1, borderColor: 'border.subtle' }}>
-          <Box sx={{ maxWidth: 820, mx: 'auto' }}>
-            <Composer
-              value={draft}
-              onChange={setDraft}
-              disabled
-              disabledReason="Chat is not connected yet"
+      <Box sx={{ minWidth: 0, minHeight: 0 }}>
+        <ChatThread
+          key={sessionId ?? 'new'}
+          sessionId={sessionId}
+          onSessionChange={(id) =>
+            id ? navigate(paths.chatSession(id), { replace: true }) : open(null)
+          }
+          draft={draft}
+          onDraftChange={setDraft}
+          px={6}
+          maxWidth={820}
+          autoFocus
+          empty={
+            <EmptyState
+              icon={<ForumOutlined />}
+              title="Start a conversation"
+              description="Ask about cluster health, failing workloads or resource usage. Answers combine live cluster data with your runbooks and cite their sources."
             />
-          </Box>
-        </Box>
+          }
+        />
       </Box>
     </Card>
   );

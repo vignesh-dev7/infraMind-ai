@@ -4,30 +4,51 @@ import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { DataGrid, type GridColDef } from '@mui/x-data-grid';
+import type { ReactNode } from 'react';
 
+import type { Severity } from '@/api/types';
 import { dataGridSx } from '@/components/dataGridStyles';
 import { Panel } from '@/components/Panel';
+import { EmptyState } from '@/components/states/EmptyState';
 import { StatusChip, type Status } from '@/components/StatusChip';
 import { useAssistant } from '@/features/assistant/assistantContext';
 import { PanelMenu } from '@/features/dashboard/components/PanelMenu';
+import { tableHeight } from '@/features/dashboard/components/tableHeight';
 
 export interface Recommendation {
   id: string;
   workload: string;
   namespace: string;
   container: string;
+  /** Finding label, e.g. "Missing request · CPU". */
   kind: string;
-  current: string;
-  suggested: string;
+  severity: Severity;
+  confidence: 'high' | 'medium' | 'low';
+  message: string;
+  recommendation: string;
+  /** System workloads are advisory only. */
+  system: boolean;
 }
 
-function kindStatus(kind: string): Status {
-  if (kind.startsWith('Under')) return 'critical';
-  if (kind.startsWith('Missing')) return 'warning';
-  return 'info';
+const SEVERITY_STATUS: Record<Severity, Status> = {
+  critical: 'critical',
+  warning: 'warning',
+  info: 'info',
+};
+
+function NoRecommendations() {
+  return (
+    <EmptyState compact title="No recommendations" description="Requests and limits look fine." />
+  );
 }
 
-export function RecommendationsTable({ items }: { items: Recommendation[] }) {
+export function RecommendationsTable({
+  items,
+  state,
+}: {
+  items: Recommendation[];
+  state?: ReactNode;
+}) {
   const { ask } = useAssistant();
 
   const columns: GridColDef<Recommendation>[] = [
@@ -43,6 +64,7 @@ export function RecommendationsTable({ items }: { items: Recommendation[] }) {
           </Typography>
           <Typography variant="caption" color="text.secondary" component="div" noWrap>
             {row.namespace} · {row.container}
+            {row.system ? ' · system' : ''}
           </Typography>
         </div>
       ),
@@ -50,26 +72,32 @@ export function RecommendationsTable({ items }: { items: Recommendation[] }) {
     {
       field: 'kind',
       headerName: 'Finding',
-      width: 150,
-      renderCell: ({ value }) => (
-        <StatusChip status={kindStatus(value as string)} label={value as string} />
+      width: 196,
+      renderCell: ({ row }) => (
+        <Tooltip title={`Severity ${row.severity}, confidence ${row.confidence}`}>
+          <span>
+            <StatusChip status={SEVERITY_STATUS[row.severity]} label={row.kind} />
+          </span>
+        </Tooltip>
       ),
     },
     {
-      field: 'change',
-      headerName: 'Current → Suggested',
-      flex: 1,
-      minWidth: 200,
+      field: 'message',
+      headerName: 'Details',
+      flex: 1.2,
+      minWidth: 220,
       sortable: false,
       renderCell: ({ row }) => (
-        <Box sx={{ minWidth: 0 }}>
-          <Typography variant="mono" component="div" color="text.secondary" noWrap>
-            {row.current}
-          </Typography>
-          <Typography variant="mono" component="div" noWrap>
-            → {row.suggested}
-          </Typography>
-        </Box>
+        <Tooltip title={row.recommendation}>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="body2" component="div" noWrap>
+              {row.message}
+            </Typography>
+            <Typography variant="caption" component="div" color="text.secondary" noWrap>
+              {row.recommendation}
+            </Typography>
+          </Box>
+        </Tooltip>
       ),
     },
     {
@@ -84,7 +112,7 @@ export function RecommendationsTable({ items }: { items: Recommendation[] }) {
             aria-label={`Explain recommendation for ${row.workload}`}
             onClick={() =>
               ask(
-                `Explain the "${row.kind}" recommendation for ${row.workload} (container ${row.container}) in namespace ${row.namespace}: ${row.current} → ${row.suggested}. Is it safe to apply?`,
+                `Explain the "${row.kind}" finding for ${row.workload} (container ${row.container}) in namespace ${row.namespace}: ${row.message} What should I change, and is it safe?`,
               )
             }
           >
@@ -98,22 +126,33 @@ export function RecommendationsTable({ items }: { items: Recommendation[] }) {
   return (
     <Panel
       title="Resource recommendations"
-      description="Requests and limits compared with observed usage"
+      description={
+        state
+          ? 'Requests and limits compared with observed usage'
+          : `${items.length} findings, most severe first`
+      }
       flush
       actions={
         <PanelMenu question="Review the resource recommendations and tell me which to apply first." />
       }
     >
-      <DataGrid
-        rows={items}
-        columns={columns}
-        rowHeight={52}
-        columnHeaderHeight={36}
-        hideFooter
-        disableRowSelectionOnClick
-        disableColumnMenu
-        sx={dataGridSx}
-      />
+      {state ? (
+        <Box sx={{ px: 4, pb: 3.5 }}>{state}</Box>
+      ) : (
+        <Box sx={{ height: tableHeight(items.length) }}>
+          <DataGrid
+            rows={items}
+            columns={columns}
+            rowHeight={52}
+            columnHeaderHeight={36}
+            hideFooter
+            disableRowSelectionOnClick
+            disableColumnMenu
+            slots={{ noRowsOverlay: NoRecommendations }}
+            sx={dataGridSx}
+          />
+        </Box>
+      )}
     </Panel>
   );
 }

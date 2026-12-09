@@ -5,7 +5,7 @@
 **Project:** InfraMind AI  
 **Last Updated:** 9 December 2026  
 **Current Phase:** Phase 7: Frontend and Docker deployment (in progress)  
-**Current Status:** Active Development (Phase 7 Step 2 done, design review pending, see 9.1)
+**Current Status:** Active Development (Phase 7 Steps 1–6 and 8 done: dashboard and chat use live backend data; browser review, tool visibility and Docker remain, see 9.1)
 
 ---
 
@@ -111,6 +111,8 @@ Phases 1–5 are complete (verified 9 Dec 2026). The application can:
 7. Maintain and manage conversations (checkpointing, metadata, conversation API).
 8. Return tool failures (Kubernetes and knowledge base) to the LLM as structured errors instead of failing the request.
 9. Return HTTP 503 (not 500) when the LLM provider fails.
+10. Show a web dashboard built from live cluster data (health, nodes, pods, warning events, node and namespace usage, resource recommendations), with namespace filter, auto refresh and explicit "unavailable" states (4.24).
+11. Chat with the agent from the web UI, in a drawer on every page and on the full `/chat` page, with conversation list, search, rename, clear and delete (4.25).
 
 ---
 
@@ -485,7 +487,7 @@ Status: Implemented 8 Dec 2026, verified against a cluster 9 Dec 2026 (endpoint 
 
 ## 4.23 Frontend Scaffold, Theme and App Shell
 
-Status: Done 9 Dec 2026 (Phase 7 Step 2), not yet committed. Written by Claude.
+Status: Done 9 Dec 2026 (Phase 7 Step 2), committed by the developer (`393b698`). Written by Claude.
 
 Checks run: `npm run typecheck`, `npm run lint`, `npm run format:check` and `npm run build` all pass. Screenshots taken with a headless browser of the dashboard (dark and light), the open assistant drawer, a dashboard "Investigate" action filling the composer, the mobile drawer and the conversations page; no console errors. Not checked: against the real backend (nothing calls the API yet).
 
@@ -497,16 +499,46 @@ Layout of `frontend/src/`:
 |---|---|
 | `app/` | `App.tsx` (providers), `routes.tsx` (lazy-loaded pages), `paths.ts`, `layout/` (AppShell, NavRail, TopBar), NotFoundPage |
 | `theme/` | `tokens.ts` (only place colours, spacing, radii, layout sizes are defined), `palette.ts`, `typography.ts`, `components.ts` (MUI overrides), `index.ts` (`createAppTheme(mode)`), color-mode provider and hook, type augmentation |
-| `features/dashboard/` | `DashboardPage`, `constants.ts`, `components/` (KpiStrip, NodeUsageChart, PodPhaseChart, NamespaceUsageChart, WarningEventsTable, RecommendationsTable, DashboardToolbar, PanelMenu, chart helpers), `preview/sampleData.ts` (removed in Step 4) |
-| `features/assistant/` | `AssistantProvider` + `assistantContext` (`open`, `width`, `draft`, `ask(question)`, Ctrl/⌘+K), `components/` (AssistantLauncher, AssistantDrawer, SessionSwitcher), `suggestions.ts` |
-| `features/chat/` | `ChatPage` (full page), `components/Composer` (shared by drawer and page) |
-| `components/` | Shared: PageHeader, Panel, StatusChip/StatusDot, Kbd, BrandMark, `dataGridStyles.ts`, `states/` (EmptyState, UnavailableState) |
+| `features/dashboard/` | `DashboardPage`, `constants.ts`, `components/` (KpiStrip, NodeUsageChart, PodPhaseChart, NamespaceUsageChart, WarningEventsTable, RecommendationsTable, DashboardToolbar, PanelMenu, chart helpers), `useDashboardData.ts` and `transform.ts` (added in Step 4; `preview/sampleData.ts` removed) |
+| `features/assistant/` | `AssistantProvider` + `assistantContext` (`open`, `width`, `draft`, `sessionId`, `ask(question)`, Ctrl/⌘+K), `components/` (AssistantLauncher, AssistantDrawer, SessionSwitcher), `suggestions.ts` |
+| `features/chat/` | `ChatPage` (full page), `useChat.ts` (queries and mutations), `components/` (ChatThread, ConversationList, MessageList, MarkdownMessage, Composer; shared by drawer and page) |
+| `api/` | `client.ts` (`apiRequest`, `ApiError`), `endpoints.ts` (`clusterApi`, `chatApi`, `conversationsApi`), `types.ts` (added in Step 3) |
+| `components/` | Shared: PageHeader, Panel, StatusChip/StatusDot, Kbd, BrandMark, `dataGridStyles.ts`, `states/` (EmptyState, UnavailableState, `panelState.tsx`) |
 | `hooks/` | `usePersistentState` (localStorage-backed UI preferences) |
 | `utils/` | `format.ts` (percent, CPU, memory, relative time, axis labels) |
 
 Conventions: imports outside the current folder use the `@/` alias (enforced by ESLint); `theme.spacing(1)` = 4 px; components read colours from the theme only; UI preferences (theme, sidebar, drawer open and width, refresh interval) are kept in localStorage under `inframind.*` keys.
 
 Commands (from `frontend/`): `npm install`, `npm run dev` (http://localhost:5173, proxies `/api` to `http://localhost:8000`; override with `INFRAMIND_API_URL`), `npm run build`, `npm run lint`, `npm run typecheck`, `npm run format`.
+
+## 4.24 Typed API Client and Live Dashboard
+
+Status: Done 9 Dec 2026 (Phase 7 Steps 3 and 4). Written by Claude.
+
+- `src/api/client.ts`: `apiRequest` / `apiGet` on the relative `/api/v1` path, 30 s default timeout, caller abort passed through. Failures throw `ApiError` with `status` (0 = backend unreachable or timeout), the server `detail`, `retryable` (0, 502, 503, 504) and `userMessage`.
+- `src/api/types.ts` mirrors the real backend responses (checked against a running backend). `src/api/endpoints.ts` groups calls: `clusterApi`, `chatApi` (120 s timeout), `conversationsApi`.
+- TanStack Query default: retry once, and only for retryable errors.
+- `features/dashboard/useDashboardData.ts`: one query per data source (cluster health, namespaces, pods, warning events, node metrics, namespace metrics, recommendations), keyed by namespace, polling at the chosen auto-refresh interval; "Refresh now" invalidates all dashboard queries. One failing source never blanks the page, and a failed background refresh keeps the last good data.
+- `features/dashboard/transform.ts`: pure mappings from responses to panel data. Pod KPI also counts crash-looping (`CrashLoopBackOff`, `Error`, `OOMKilled`) and image-pull failures. Warning events are limited to the last hour.
+- `components/states/panelState.tsx`: per-panel skeleton while loading, `UnavailableState` with a fix hint on error (metrics-server hint for metrics and recommendations; "start the backend" when unreachable). Missing data is never shown as zero or healthy.
+- Recommendations table reworked to the real API: Workload (pod, namespace, container, "system" marker), Finding (category label and resource, coloured by severity, confidence in tooltip), Details (message and recommendation), sorted by severity then confidence. The backend does not return "current → suggested" values.
+- Tables have a fixed height (scroll after six rows) and an empty state.
+- Not available from the API: kube context name (header shows Kubernetes version and node count instead); namespace filter on `/metrics/namespaces` (that panel always shows all namespaces).
+
+Checks: `npm run typecheck`, `npm run lint`, production build pass; transforms run against live responses (1 node, 10 pods, 31 recommendations). Not checked: visual review in a browser.
+
+## 4.25 Chat and Conversations in the UI
+
+Status: Done 9 Dec 2026 (Phase 7 Steps 5, 6 and 8). Written by Claude.
+
+- `features/chat/useChat.ts`: conversation list (100 newest), messages per session (`include_tools=false`), `useSendMessage` (appends the answer to the cached thread and refreshes the list), rename, clear, delete.
+- `ChatThread` (shared by drawer and `/chat`): optimistic user message, progress indicator with elapsed seconds while the agent works, Markdown answers (`react-markdown` + `remark-gfm`; raw HTML not rendered, links open in a new tab), auto-scroll, retryable error with a specific message for HTTP 503, "Conversation not found" for deleted sessions (404).
+- New conversations are not created up front: the first message is sent without `session_id` and the backend creates the session; the UI then follows the new id.
+- `ConversationList` (drawer popover and `/chat` sidebar): search, groups (Today, Yesterday, Previous 7 days, Previous 30 days, Older), ⋯ menu with Rename (inline), Clear messages, Delete (confirmation dialog).
+- Active drawer session is stored in localStorage (`inframind.assistant.session`). `/chat/:sessionId` holds the page session in the URL; opening a session on the page makes the drawer follow it, and drawer "expand" opens the same session.
+- Dashboard "Ask", "Investigate" and "Explain" actions put a prepared question in the composer for the user to review and send.
+
+Checks: typecheck, lint, build pass; chat, list, messages, rename, clear, delete and 404-after-delete exercised against the running backend through the Vite proxy (answer in about 5 s). Not checked: visual review in a browser.
 
 ---
 
@@ -566,7 +598,7 @@ infraMind-ai/
 │   ├── test_embeddings.py
 │   ├── test_retrieval.py
 │   └── test_knowledge_tool.py
-├── frontend/                         (Phase 7 Step 2: scaffold, theme, shell; see 4.23)
+├── frontend/                         (React app: live dashboard and chat; see 4.23–4.25)
 ├── docs/
 │   ├── INFRA_MIND_ARCHITECTURE.md
 │   └── PROJECT_CONTINUITY.md
@@ -793,18 +825,18 @@ Status: Future
 
 ## Phase 7: Frontend and Docker Deployment
 
-Status: In progress (started 9 Dec 2026; estimate about 3 weeks). Claude writes the frontend code; the developer reviews each step.
+Status: In progress (started 9 Dec 2026; estimate about 3 weeks). Claude writes the frontend code; the developer reviews each step. Steps 1–6 and 8 done 9 Dec 2026 (4.24, 4.25).
 
 Step order revised 9 Dec 2026 after adding the floating assistant (7.18):
 
 - [x] Step 1: Restructure into `backend/` (7.15). Done 9 Dec 2026, committed by the developer (`01237db`).
 - [x] Step 2: Scaffold, theme and app shell for design review. Done 9 Dec 2026 (see 4.23). Dashboard and drawer use clearly labelled sample data; chat is not connected.
-- [ ] Step 3: Typed API client (`src/api/`: chat, conversations, cluster endpoints), `ApiError` with status and retryable flag (503 → retry message).
-- [ ] Step 4: Dashboard on live data: replace `preview/sampleData.ts` with TanStack Query hooks; namespace filter and auto refresh wired; per-panel loading, empty and unavailable states (metrics-server down → "unavailable", never zero).
-- [ ] Step 5: Chat components: message list, Markdown answers with Sources, loading and error states.
-- [ ] Step 6: Assistant drawer connected: send and receive, session switcher (search, grouped by date, rename, clear, delete), active session remembered.
-- [ ] Step 7: Dashboard "Ask" actions verified end to end (panel menus, Investigate on events, Explain on recommendations, Summarize health).
-- [ ] Step 8: Full-page `/chat` with permanent session list; drawer "expand" opens the same session.
+- [x] Step 3: Typed API client (`src/api/`: chat, conversations, cluster endpoints), `ApiError` with status and retryable flag (503 → retry message).
+- [x] Step 4: Dashboard on live data: replace `preview/sampleData.ts` with TanStack Query hooks; namespace filter and auto refresh wired; per-panel loading, empty and unavailable states (metrics-server down → "unavailable", never zero).
+- [x] Step 5: Chat components: message list, Markdown answers with Sources, loading and error states.
+- [x] Step 6: Assistant drawer connected: send and receive, session switcher (search, grouped by date, rename, clear, delete), active session remembered.
+- [ ] Step 7: Dashboard "Ask" actions verified end to end (panel menus, Investigate on events, Explain on recommendations, Summarize health). Code done in Steps 5–6; needs a browser check.
+- [x] Step 8: Full-page `/chat` with permanent session list; drawer "expand" opens the same session.
 - [ ] Step 9: Tool visibility ("Tools used" panel from `include_tools=true`).
 - [ ] Step 10: Docker: `backend/Dockerfile`, `frontend/Dockerfile` (Node build → nginx) and `nginx.conf`, `.dockerignore` files, Compose services `backend` and `frontend` with health checks, volumes and ports (7.17); verify the full stack at `http://localhost:3000`. Resolve the npm registry question first (Section 12, item 17).
 - [ ] Step 11: README, Section 10 commands, architecture status updated; Phase 7 closed.
@@ -826,21 +858,21 @@ Status: Future
 
 # 9. Immediate Next Task
 
-Phase 5 is closed (verified 9 Dec 2026). Next is Phase 7 (Section 8): frontend plus Docker deployment.
+Phase 5 is closed (verified 9 Dec 2026). Phase 7 (Section 8) is in progress: the dashboard and chat use live backend data.
 
-## 9.1 Phase 7: review Step 2, then Step 3
+## 9.1 Phase 7: browser review, then Steps 9–11
 
-Step 1 (restructure) was committed by the developer (`01237db`). Step 2 (scaffold, theme, app shell, assistant drawer and dashboard design preview) is done but not committed (4.23).
+Steps 1–6 and 8 are done (4.23–4.25). To do, in order:
 
-To do:
-
-1. Developer reviews the look: from `frontend/`, `npm install` then `npm run dev`, open http://localhost:5173 (light and dark, drawer, a dashboard "Investigate" action, narrow window).
-2. Apply any style feedback, then commit `frontend/`.
-3. Step 3: typed API client.
+1. Browser review (Step 7): from `frontend/`, `npm run dev`, open http://localhost:5173 with the backend, Qdrant and Minikube running. Check: dashboard panels in light and dark; namespace filter and auto refresh; metrics-server disabled (`minikube addons disable metrics-server`) shows "unavailable", not zeros; backend stopped shows "could not be reached"; each "Ask" action fills the drawer; send a question in the drawer and on `/chat`; rename, clear and delete a conversation; drawer "expand" opens the same session; narrow window.
+2. Step 9: "Tools used" panel. Load `/conversations/{id}/messages?include_tools=true` and show which tools each answer called (collapsed by default).
+3. Step 10: Docker (`backend/Dockerfile`, `frontend/Dockerfile` with nginx, `.dockerignore`, Compose services with health checks; nginx `/api` read timeout at least 120 s). First confirm Section 12 item 17 (clean `npm ci` from public npm) and fix item 18 (root-owned `node_modules`).
+4. Step 11: close Phase 7 (README, architecture status, this document).
 
 ## 9.2 Open decisions
 
 - Repository visibility versus `knowledge/environment/` (Section 12, item 2).
+- Next phase after Phase 7: Phase 8 (production readiness: authentication first, since chat history has no owner yet) or controlled cluster actions (9.3). Phase 6 (multi-cluster) can follow either.
 
 ## 9.3 Later List (after Phase 7)
 
@@ -848,7 +880,9 @@ To do:
 |---|---|
 | Controlled cluster actions | Set image tag, restart deployment, delete pod. Proposed design: separate action tools behind `ACTIONS_ENABLED`; validation and server-side dry run; human approval for every action through LangGraph `interrupt()` and `POST /api/v1/chat/confirm`; `action_audit` table; `inframind-operator` RBAC role. Changes decision 7.2. Open questions: "service tag" = container image tag on a Deployment?; approval always required?; include scaling? About 1–1.5 weeks. The frontend will need an approve/reject dialog. |
 | Per-user permissions for actions | User login, then Kubernetes impersonation so cluster RBAC decides per user. Needs Phase 8 authentication. |
-| Streaming chat responses | `/api/v1/chat` waits for the full answer (10–30 s). Server-sent events would show progress. |
+| Streaming chat responses | `/api/v1/chat` waits for the full answer (10–30 s). The UI shows a timed progress indicator, not real progress. Server-sent events would stream tool steps and tokens. |
+| Conversation list on narrow screens | `/chat` hides its sidebar below the `md` breakpoint; the drawer's switcher works there. Add a list toggle on the page. |
+| Namespace filter for namespace metrics | `/api/v1/metrics/namespaces` has no `namespace` parameter; the dashboard panel always shows all namespaces. |
 | Phase 6: multi-cluster | Cluster registry, `cluster` parameter on tools, cluster selector in the UI, EKS/AKS/GKE tests. |
 | Phase 8: production readiness | Authentication, Postgres test, Kubernetes manifests, logging and monitoring, pytest, CI. |
 | Knowledge upload API | `POST /api/v1/knowledge/documents` (7.12), plus an upload page. |
@@ -1067,7 +1101,10 @@ Never commit `.env` or expose API keys. The default SQLite file is `backend/infr
 | 14 | Concurrent requests on one session | Not handled specially. | Out of scope for now. |
 | 15 | README outdated | Project structure and setup steps do not mention persistence, RAG, `compose.yaml` or the env template. | **Resolved 9 Dec 2026**: README rewritten (stack, structure, setup, endpoints, knowledge base, configuration, tests, roadmap). |
 | 16 | Gemini 503 under high demand | `gemini-3.5-flash-lite` returned `503 UNAVAILABLE` during testing (8 Dec). Handled as HTTP 503. | Retry later or change `LLM_MODEL`; fallback model in Phase 8. |
-| 17 | Frontend lockfile points at a private npm registry | `frontend/package-lock.json` resolves packages from the npm registry configured on the development machine (not public npm). Installs on machines without access to it, including Docker builds, will fail. Pointing the project at public npm with a project `.npmrc` was blocked by the session's permission check, so it was not done. | Developer decides before Step 10: keep the private registry (and give Docker builds access), or switch the project to public npm and regenerate the lockfile. |
+| 17 | Frontend lockfile pointed at a private npm registry | `frontend/package-lock.json` resolved packages from the npm registry configured on the development machine. On 9 Dec 2026 the lockfile in the working tree was regenerated against `registry.npmjs.org` (same versions) and committed with the Step 3–8 work; `package-lock.backup.json` (the old private-registry lockfile) was left untracked. | Before Step 10: confirm `npm ci` works on a clean machine with no private registry in `~/.npmrc`, then delete the backup. |
+| 18 | `frontend/node_modules` and `frontend/dist` owned by root | `npm install` was run with sudo, so Vite cannot write `node_modules/.vite-temp` and `npm run build` fails with `EACCES`. `npm run dev` already running is unaffected. | `sudo chown -R $USER frontend/node_modules frontend/dist`; never run npm with sudo. |
+| 19 | Windows Node.js first on PATH in WSL | `~/.local/bin/node` links to `C:\Program Files\nodejs\node.exe` (v16), which shadows nvm's Node 22 in non-interactive shells. | Remove the link or put `~/.nvm/versions/node/v22.*/bin` first on PATH. |
+| 20 | Frontend not reviewed in a browser after Steps 3–8 | Verified by typecheck, lint, build and API calls only. | Section 9.1 item 1. |
 
 ---
 
@@ -1091,8 +1128,8 @@ Never commit `.env` or expose API keys. The default SQLite file is `backend/infr
 | Ingestion | Completed; T1–T7 passed |
 | Retriever | Completed (10/10) |
 | RAG + agent integration | Core completed |
-| React frontend (MUI, MUI X Charts) | In progress: scaffold, theme, shell and design preview done |
-| Docker deployment (backend, frontend, Qdrant) | Planned, Phase 7 Step 8 |
+| React frontend (MUI, MUI X Charts) | In progress: live dashboard and chat done (Steps 1–6, 8); browser review, tool visibility pending |
+| Docker deployment (backend, frontend, Qdrant) | Planned, Phase 7 Step 10 |
 | Multi-cluster support | Future |
 | Production deployment | Future |
 
@@ -1159,9 +1196,24 @@ Not done:
 - Repository visibility decision (9.1).
 - Controlled cluster actions: moved to the Later list (9.3).
 
+### Session 8: Frontend connected to the backend (9 Dec 2026)
+
+Completed (written by Claude):
+
+- Phase 7 Step 3: typed API client and `ApiError` (4.24).
+- Phase 7 Step 4: dashboard on live data; sample data removed; recommendations table matched to the real API (4.24).
+- Phase 7 Steps 5, 6 and 8: chat thread, Markdown answers, conversation list and management in the drawer and on `/chat`, shared session between them (4.25).
+- Checks: typecheck, lint, build; dashboard transforms and all chat and conversation endpoints exercised against the running backend.
+
+Not done:
+
+- Browser review (Chrome extension was not connected), Step 7 check, Steps 9–11.
+
+Found: root-owned `node_modules` and Windows Node on PATH (Section 12 items 18, 19).
+
 ### Next Action
 
-Design review of Phase 7 Step 2 (9.1), then Step 3 (API client).
+Browser review of the dashboard and chat (9.1 item 1), then Step 9 (tools used) and Step 10 (Docker).
 
 ---
 
@@ -1197,7 +1249,9 @@ Design review of Phase 7 Step 2 (9.1), then Step 3 (API client).
 | 9 Dec 2026 | Phase 7 planned: backend/frontend split, React + MUI + MUI X Charts, Docker Compose deployment | Planned |
 | 9 Dec 2026 | Phase 7 Step 1: backend moved into `backend/` | Done; committed `01237db` |
 | 9 Dec 2026 | Floating assistant drawer and dashboard "Ask" actions added to Phase 7 (7.18) | Decided |
-| 9 Dec 2026 | Phase 7 Step 2: frontend scaffold, theme, app shell, design preview | Done; review pending |
+| 9 Dec 2026 | Phase 7 Step 2: frontend scaffold, theme, app shell, design preview | Done; committed `393b698` |
+| 9 Dec 2026 | Phase 7 Steps 3–4: typed API client, dashboard on live data | Done; browser review pending |
+| 9 Dec 2026 | Phase 7 Steps 5, 6, 8: chat and conversation management in drawer and `/chat` | Done; browser review pending |
 
 Add a new entry whenever a meaningful development milestone is completed.
 

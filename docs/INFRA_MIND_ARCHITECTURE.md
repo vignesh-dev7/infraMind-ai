@@ -687,7 +687,7 @@ Do not assume LangGraph checkpoint records alone provide a complete conversation
 
 ## 5.9 Frontend Layer
 
-Status: In progress (Phase 7, decided 9 Dec 2026)
+Status: In progress (Phase 7, decided 9 Dec 2026). Implemented 9 Dec 2026: typed API client, dashboard on live data, chat and conversation management in the drawer and on `/chat`. Pending: tool visibility, Docker packaging.
 
 Technology: React with TypeScript, built with Vite. MUI for components and MUI X Charts for the dashboard.
 
@@ -1298,7 +1298,7 @@ Daily implementation progress belongs in:
 | Embedding integration (provider-independent factory) | Implemented |
 | Qdrant integration (Docker Compose) | Implemented |
 | PostgreSQL persistence | Implemented, untested |
-| React UI (MUI, MUI X Charts) | In progress (Phase 7) |
+| React UI (MUI, MUI X Charts) | Dashboard and chat implemented; tool visibility pending (Phase 7) |
 | Docker Compose deployment (frontend, backend, Qdrant) | In progress (Phase 7) |
 | Multi-cluster support | Future |
 | Controlled remediation | Future |

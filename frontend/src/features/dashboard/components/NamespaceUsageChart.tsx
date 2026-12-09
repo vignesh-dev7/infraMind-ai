@@ -2,7 +2,7 @@ import { useTheme } from '@mui/material/styles';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import { BarChart } from '@mui/x-charts/BarChart';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { Panel } from '@/components/Panel';
 import { chartColor, chartSx } from '@/features/dashboard/components/chartUtils';
@@ -17,7 +17,13 @@ export interface NamespaceUsage {
 
 type Metric = 'cpu' | 'memory';
 
-export function NamespaceUsageChart({ namespaces }: { namespaces: NamespaceUsage[] }) {
+export function NamespaceUsageChart({
+  namespaces,
+  state,
+}: {
+  namespaces: NamespaceUsage[];
+  state?: ReactNode;
+}) {
   const theme = useTheme();
   const [metric, setMetric] = useState<Metric>('cpu');
   const sorted = [...namespaces].sort((a, b) => b[metric] - a[metric]).slice(0, 8);
@@ -27,7 +33,7 @@ export function NamespaceUsageChart({ namespaces }: { namespaces: NamespaceUsage
   return (
     <Panel
       title="Namespace usage"
-      description="Top namespaces by current usage"
+      description="Top namespaces by current usage, all namespaces"
       actions={
         <>
           <ToggleButtonGroup
@@ -44,32 +50,34 @@ export function NamespaceUsageChart({ namespaces }: { namespaces: NamespaceUsage
         </>
       }
     >
-      <BarChart
-        height={240}
-        layout="horizontal"
-        dataset={sorted.map((n) => ({ ...n }))}
-        yAxis={[{ scaleType: 'band', dataKey: 'namespace', width: 104, categoryGapRatio: 0.5 }]}
-        xAxis={[
-          {
-            tickNumber: 6,
-            label: metric === 'cpu' ? 'CPU (cores)' : 'Memory (GiB)',
-            valueFormatter: (v: number) => formatAxis(v),
-          },
-        ]}
-        series={[
-          {
-            dataKey: metric,
-            label: metric === 'cpu' ? 'CPU' : 'Memory',
-            color: chartColor(theme, metric === 'cpu' ? 0 : 1),
-            valueFormatter: (v) => format(v),
-          },
-        ]}
-        borderRadius={3}
-        grid={{ vertical: true }}
-        hideLegend
-        margin={{ top: 8, right: 16, bottom: 0, left: 0 }}
-        sx={chartSx(theme)}
-      />
+      {state ?? (
+        <BarChart
+          height={240}
+          layout="horizontal"
+          dataset={sorted.map((n) => ({ ...n }))}
+          yAxis={[{ scaleType: 'band', dataKey: 'namespace', width: 104, categoryGapRatio: 0.5 }]}
+          xAxis={[
+            {
+              tickNumber: 6,
+              label: metric === 'cpu' ? 'CPU (cores)' : 'Memory (GiB)',
+              valueFormatter: (v: number) => formatAxis(v),
+            },
+          ]}
+          series={[
+            {
+              dataKey: metric,
+              label: metric === 'cpu' ? 'CPU' : 'Memory',
+              color: chartColor(theme, metric === 'cpu' ? 0 : 1),
+              valueFormatter: (v) => format(v),
+            },
+          ]}
+          borderRadius={3}
+          grid={{ vertical: true }}
+          hideLegend
+          margin={{ top: 8, right: 16, bottom: 0, left: 0 }}
+          sx={chartSx(theme)}
+        />
+      )}
     </Panel>
   );
 }
