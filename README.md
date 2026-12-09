@@ -1,298 +1,262 @@
 # InfraMind AI – Kubernetes Operations Copilot
 
-InfraMind AI is an AI-powered Kubernetes operations and troubleshooting platform. It is designed to interact with Kubernetes clusters, retrieve infrastructure information, diagnose issues, and execute controlled operations through natural-language instructions.
+InfraMind AI is an AI-powered Kubernetes operations and troubleshooting assistant. Ask questions in natural language ("Why is my pod restarting?", "Which deployments have unavailable replicas?") and InfraMind answers using **live data from your cluster** combined with **internal runbooks and documentation** retrieved from a vector database.
 
-The architecture is designed to support different Kubernetes environments, including local clusters, self-managed Kubernetes, and managed cloud platforms such as AWS EKS, Azure AKS, and Google GKE.
+- Provider-independent: uses only standard Kubernetes APIs, so it works with Minikube, Kind, K3s, on-premises clusters, EKS, AKS and GKE.
+- Read-only: InfraMind never changes cluster state.
+- Grounded: answers cite the documents they use (`source > section`) and never present unavailable data as healthy.
+
+For the full design see [`docs/INFRA_MIND_ARCHITECTURE.md`](docs/INFRA_MIND_ARCHITECTURE.md). For current progress and next steps see [`docs/PROJECT_CONTINUITY.md`](docs/PROJECT_CONTINUITY.md).
 
 ## 1. Technology Stack
 
-- **Backend:** Python, FastAPI
-- **ASGI Server:** Uvicorn
-- **Kubernetes Integration:** Kubernetes Python Client
-- **AI Agent Framework:** LangGraph
-- **LLM Integration:** LangChain, OpenAI
-- **Data Validation:** Pydantic
-- **Local Kubernetes:** Minikube
-- **Containerization:** Docker
+| Area | Technology |
+|---|---|
+| Backend | Python, FastAPI, Uvicorn |
+| Agent orchestration | LangGraph (tool-calling loop with checkpointing) |
+| LLM integration | LangChain, Google Gemini (provider factory; others planned) |
+| Kubernetes | Kubernetes Python client (kubeconfig or in-cluster) |
+| Knowledge retrieval (RAG) | Qdrant vector database, Gemini embeddings (`gemini-embedding-001`, 768 dimensions) |
+| Persistence | SQLAlchemy + LangGraph checkpointer; SQLite by default, PostgreSQL via `DATABASE_URL` |
+| Local services | Docker Compose (Qdrant), Minikube |
 
-## 2. Project Structure
+## 2. How It Works
+
+```text
+User ─► POST /api/v1/chat ─► LangGraph agent ─► Gemini
+                                   │
+                                   ├─► Kubernetes tools (13, read-only) ─► cluster
+                                   └─► knowledge_search_tool ─► Qdrant ◄─ knowledge/*.md
+                                   │
+                                   └─► checkpoints + conversation metadata (DATABASE_URL)
+```
+
+1. The agent reads the question and calls Kubernetes tools to find what is actually happening.
+2. For causes and fixes it searches the knowledge base with the specific symptom it found.
+3. Live data wins over documentation; documentation is cited as `source > section`.
+4. Tool failures come back as structured errors (`category`, `retryable`) so the agent can explain them instead of failing the request. LLM provider failures return HTTP 503.
+
+## 3. Project Structure
 
 ```text
 infraMind-ai/
 ├── app/
-│   ├── __init__.py
-│   ├── main.py
+│   ├── main.py                  FastAPI app and REST endpoints
 │   ├── api/
-│   │   ├── __init__.py
-│   │   └── chat.py
+│   │   ├── chat.py              POST /api/v1/chat
+│   │   └── conversations.py     Conversation management API
 │   ├── agents/
-│   │   ├── __init__.py
-│   │   ├── graph.py
-│   │   └── state.py
+│   │   ├── graph.py             LangGraph workflow and system prompt
+│   │   └── state.py             Agent state
 │   ├── llm/
-│   │   ├── __init__.py
-│   │   └── provider.py
-│   └── tools/
-│       ├── __init__.py
-│       └── kubernetes/
-│           ├── __init__.py
-│           ├── cluster.py
-│           ├── nodes.py
-│           ├── namespaces.py
-│           ├── pods.py
-│           └── events.py
-├── venv/
-├── .env
+│   │   ├── config.py            LLM settings
+│   │   ├── factory.py           Provider factory (Gemini implemented)
+│   │   └── errors.py            LLMProviderError
+│   ├── tools/
+│   │   ├── kubernetes/          Connection, cluster/node/pod/deployment/service/event
+│   │   │                        reads, metrics and resource analysis, error handling,
+│   │   │                        ai_tools.py (13 LangChain tools)
+│   │   └── knowledge/
+│   │       └── ai_tools.py      knowledge_search_tool
+│   ├── rag/
+│   │   ├── config.py            RAG and embedding settings
+│   │   ├── embeddings.py        Embedding factory
+│   │   ├── documents.py         Markdown loading and chunking
+│   │   ├── vector_store.py      Qdrant client and collection checks
+│   │   ├── ingest.py            Ingestion command
+│   │   └── retriever.py         search_knowledge()
+│   └── persistence/
+│       ├── database.py          DATABASE_URL handling
+│       ├── checkpoint.py        LangGraph checkpointer (SQLite / Postgres)
+│       └── conversation_store.py Conversation titles and timestamps
+├── knowledge/                   Knowledge base (Markdown with front matter)
+│   ├── runbooks/                11 troubleshooting runbooks
+│   ├── environment/             Cluster-specific documents
+│   └── architecture/            Documents about InfraMind itself
+├── knowledge-tools/             Read-only RBAC, kubeconfig and snapshot helpers, check_kb.py
+├── docs/                        Architecture and continuity documents
+├── compose.yaml                 Qdrant for local development
+├── .env.example                 Configuration template
 ├── requirements.txt
-└── README.md
+└── test_*.py                    Standalone test scripts
 ```
 
-## 3. Prerequisites
+## 4. Prerequisites
 
-Install the following dependencies:
-
-- Python 3
-- Docker
-- kubectl
-- Minikube
+- Python 3.10+
+- Docker with Docker Compose v2
+- kubectl and a Kubernetes cluster (Minikube for local development)
+- A Google Gemini API key
 - Git
 
-## 4. Environment Setup
+## 5. Setup
 
-Clone the repository and navigate to the project directory:
+Clone and create a virtual environment:
 
 ```bash
 git clone <repository-url>
 cd infraMind-ai
-```
-
-Create a Python virtual environment:
-
-```bash
 python3 -m venv venv
-```
-
-Activate the virtual environment:
-
-```bash
 source venv/bin/activate
-```
-
-Upgrade pip:
-
-```bash
 python -m pip install --upgrade pip
-```
-
-Install project dependencies:
-
-```bash
 python -m pip install -r requirements.txt
 ```
 
-## 5. Start Kubernetes Cluster
-
-InfraMind currently uses Minikube for local Kubernetes development.
-
-Start Docker and verify its availability:
+Create your configuration and fill in secrets (at least `GEMINI_API_KEY`):
 
 ```bash
-docker --version
-docker ps
+cp .env.example .env
 ```
 
-Start Minikube:
+`.env` is git-ignored. Never put real values in `.env.example`.
+
+## 6. Start the Services
+
+Start a Kubernetes cluster and check access:
 
 ```bash
 minikube start --driver=docker --cpus=2 --memory=3072 --disk-size=20g
-```
-
-Verify Kubernetes connectivity:
-
-```bash
 kubectl config current-context
 kubectl get nodes
-kubectl get pods -A
 ```
 
-Expected Kubernetes context:
+Metrics tools need metrics-server (`minikube addons enable metrics-server`).
 
-```text
-minikube
-```
-
-## 6. Start InfraMind Backend
-
-Navigate to the project directory:
+Start Qdrant:
 
 ```bash
-cd infraMind-ai
+docker compose up -d
+docker compose ps
 ```
 
-Activate the virtual environment:
+Load the knowledge base into Qdrant (only new or changed files are embedded):
 
 ```bash
-source venv/bin/activate
+python -m app.rag.ingest
 ```
 
-Start the FastAPI application:
+Start the backend:
 
 ```bash
 python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-Backend base URL:
+| URL | Purpose |
+|---|---|
+| `http://127.0.0.1:8000/docs` | Swagger UI |
+| `http://127.0.0.1:8000/redoc` | ReDoc |
+| `http://localhost:6333/dashboard` | Qdrant dashboard |
 
-```text
-http://127.0.0.1:8000
+## 7. Using the Chat API
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/v1/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message": "Is my cluster healthy?"}'
 ```
 
-Swagger API documentation:
+The response contains a `session_id`. Send it with the next message to continue the same conversation:
 
-```text
-http://127.0.0.1:8000/docs
+```json
+{"message": "Why is that pod restarting?", "session_id": "<session_id>"}
 ```
 
-Alternative ReDoc documentation:
-
-```text
-http://127.0.0.1:8000/redoc
-```
-
-To stop the backend, press `CTRL + C`.
-
-## 7. Available API Endpoints
-
-The following Kubernetes APIs have been implemented so far.
+## 8. API Endpoints
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/` | Backend application status |
-| GET | `/api/v1/health` | Application health check |
-| GET | `/api/v1/cluster/health` | Kubernetes cluster health |
-| GET | `/api/v1/nodes` | Retrieve Kubernetes node information |
-| GET | `/api/v1/namespaces` | List Kubernetes namespaces |
-| GET | `/api/v1/pods` | List pods across all namespaces |
-| GET | `/api/v1/pods?namespace=kube-system` | List pods in a specific namespace |
+| GET | `/` | Application status |
+| GET | `/api/v1/health` | Application health |
+| GET | `/api/v1/cluster/health` | Cluster health |
+| GET | `/api/v1/nodes` | Nodes |
+| GET | `/api/v1/namespaces` | Namespaces |
+| GET | `/api/v1/pods?namespace=` | Pods |
+| GET | `/api/v1/pods/{namespace}/{pod_name}/logs` | Pod logs (`container`, `tail_lines`, `previous`) |
+| GET | `/api/v1/deployments?namespace=` | Deployments |
+| GET | `/api/v1/events?namespace=&event_type=` | Events |
+| GET | `/api/v1/services?namespace=` | Services |
+| GET | `/api/v1/metrics/nodes` | Node metrics |
+| GET | `/api/v1/metrics/pods?namespace=` | Pod metrics |
+| GET | `/api/v1/metrics/namespaces` | Namespace metrics |
+| GET | `/api/v1/health/nodes` | Node resource health |
+| GET | `/api/v1/health/pods?namespace=` | Pod resource health |
+| GET | `/api/v1/health/resources?namespace=` | Pod resource configuration analysis |
+| GET | `/api/v1/recommendations/resources?namespace=` | Resource recommendations |
+| POST | `/api/v1/chat` | AI chat |
+| POST | `/api/v1/conversations` | Create a conversation |
+| GET | `/api/v1/conversations?limit=&offset=` | List conversations |
+| GET | `/api/v1/conversations/{id}` | Conversation metadata |
+| GET | `/api/v1/conversations/{id}/messages?include_tools=false` | Conversation history |
+| PATCH | `/api/v1/conversations/{id}` | Rename |
+| DELETE | `/api/v1/conversations/{id}/messages` | Clear history, keep metadata |
+| DELETE | `/api/v1/conversations/{id}` | Delete conversation |
 
-### API Details
+## 9. Knowledge Base
 
-**1. Cluster Health**
+Documents are Markdown files under `knowledge/` with front matter (`title`, `doc_type`, `category`, `tags`, `resources`, `last_verified`). The files are the source of truth; Qdrant can always be rebuilt from them.
 
-```http
-GET /api/v1/cluster/health
+```bash
+python knowledge-tools/check_kb.py knowledge   # validate format
+python -m app.rag.ingest --dry-run             # parse and chunk only
+python -m app.rag.ingest                       # embed new or changed files
+python -m app.rag.ingest --rebuild             # rebuild the whole collection
 ```
 
-Returns:
-- Kubernetes version
-- Total nodes
-- Ready nodes
-- Unhealthy nodes
-- Node readiness information
+Run `--rebuild` after changing any `EMBEDDING_*` or `RAG_CHUNK_*` setting.
 
-**2. Nodes**
+## 10. Configuration
 
-```http
-GET /api/v1/nodes
+All settings live in `.env` (see `.env.example` for defaults).
+
+| Area | Variables |
+|---|---|
+| LLM | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, `GEMINI_API_KEY` |
+| Persistence | `DATABASE_URL` (empty = `inframind.sqlite`), `DB_POOL_MAX_SIZE` |
+| Kubernetes | `KUBERNETES_CONNECTION_MODE` (`auto`, `kubeconfig`, `incluster`), `KUBERNETES_CONNECT_TIMEOUT`, `KUBERNETES_READ_TIMEOUT`, `KUBERNETES_MAX_RETRIES` |
+| Qdrant | `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_COLLECTION`, `QDRANT_TIMEOUT_SECONDS` |
+| Embeddings and RAG | `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, `KNOWLEDGE_DIR`, `RAG_CHUNK_SIZE`, `RAG_CHUNK_OVERLAP`, `RAG_TOP_K`, `RAG_MIN_SCORE` |
+
+For PostgreSQL, set `DATABASE_URL=postgresql://user:password@host:5432/inframind` and install:
+
+```bash
+pip install langgraph-checkpoint-postgres "psycopg[binary]" psycopg-pool
 ```
 
-Returns:
-- Node name and status
-- Kubernetes version
-- Operating system and architecture
-- CPU and memory capacity
-- Allocatable resources
+## 11. Tests
 
-**3. Namespaces**
+The tests are standalone scripts in the project root (Qdrant and a cluster must be running for most of them):
 
-```http
-GET /api/v1/namespaces
+```bash
+python test_conversation_store.py
+python test_tool_errors.py
+python test_qdrant_connection.py
+python test_embeddings.py
+python test_retrieval.py
+python test_knowledge_tool.py
 ```
 
-Returns:
-- Total namespaces
-- Namespace names
-- Namespace status
-- Creation timestamp
-- Namespace labels
+## 12. Roadmap
 
-**4. Pods**
+- [x] Phase 1: Kubernetes integration (cluster, nodes, pods, deployments, services, events, logs, metrics)
+- [x] Phase 2: AI agent (LangGraph, Gemini, Kubernetes tool calling)
+- [x] Phase 3: Conversation management (checkpointing, metadata, API)
+- [x] Phase 3.5: Hardening (structured tool errors, timeouts, retries, 503 on LLM failure)
+- [x] Phase 4: RAG foundation (Qdrant, embeddings, knowledge base, ingestion, retriever)
+- [x] Phase 5: RAG + agent integration (knowledge_search_tool, source citations)
+- [ ] Controlled cluster actions with approval (design in progress)
+- [ ] Phase 6: Multi-cluster and provider support (EKS, AKS, GKE, on-premises)
+- [ ] Phase 7: React frontend
+- [ ] Phase 8: Production readiness (auth, Docker image, Kubernetes manifests, pytest, monitoring)
 
-```http
-GET /api/v1/pods
-```
+## 13. Security
 
-Returns pods from all namespaces.
-
-To retrieve pods from a specific namespace:
-
-```http
-GET /api/v1/pods?namespace=kube-system
-```
-
-Returns:
-- Pod name and namespace
-- Pod status
-- Node assignment
-- Pod IP
-- Container status
-- Container restart count
-- Creation timestamp
-
-## 8. Kubernetes Connectivity
-
-During local development, InfraMind uses the Kubernetes kubeconfig file.
-
-```python
-from kubernetes import config
-
-config.load_kube_config()
-```
-
-For deployment inside a Kubernetes cluster, the application will support in-cluster authentication using a Kubernetes ServiceAccount.
-
-```python
-config.load_incluster_config()
-```
-
-The connection layer will be extended to support local, self-managed, and managed cloud Kubernetes environments.
-
-## 9. Development Roadmap
-
-- [x] FastAPI backend initialization
-- [x] Minikube cluster setup
-- [x] Kubernetes Python client integration
-- [x] Cluster health API
-- [x] Nodes API
-- [x] Namespaces API
-- [x] Pods API
-- [ ] Deployments API
-- [ ] Kubernetes Events API
-- [ ] Pod Logs API
-- [ ] Centralized Kubernetes connection provider
-- [ ] OpenAI LLM integration
-- [ ] LangGraph agent orchestration
-- [ ] Kubernetes tool calling
-- [ ] AI-powered troubleshooting
-- [ ] Controlled Kubernetes remediation
-- [ ] Prometheus metrics integration
-- [ ] RAG-based documentation search
-- [ ] React-based AI dashboard
-- [ ] Docker image and Kubernetes deployment
-- [ ] zMan integration
-
-## 10. Security Considerations
-
-- Use dedicated Kubernetes ServiceAccounts.
-- Apply least-privilege RBAC permissions.
-- Never expose Kubernetes credentials to the LLM.
-- Require authorization and confirmation for destructive operations.
-- Keep API keys and environment-specific credentials in environment variables.
-- Do not commit `.env`, kubeconfig files, or secrets to Git.
+- Kubernetes access is read-only. For least privilege, run InfraMind with the read-only role in `knowledge-tools/inframind-readonly-rbac.yaml` (`make-readonly-kubeconfig.sh` creates a matching kubeconfig).
+- Credentials are never sent to the LLM. Tool output, including documentation text, is treated as data, not instructions.
+- Keep API keys in `.env` only. Never commit `.env`, kubeconfig files or secrets; check `git diff --cached` before committing.
+- Local Qdrant has no authentication and is bound to `127.0.0.1`.
 
 ---
 
 **Project:** InfraMind AI  
-**Category:** AI / Generative AI / Kubernetes / DevOps  
-**Current Stage:** Kubernetes API Integration  
-**Backend Version:** 0.1.0
+**Category:** AI / Kubernetes / DevOps  
+**Current Stage:** Phase 5 complete (RAG + agent integration)

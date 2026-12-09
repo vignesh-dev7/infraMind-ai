@@ -3,9 +3,9 @@
 
 **Document Type:** Development Handover and Progress Tracker  
 **Project:** InfraMind AI  
-**Last Updated:** 8 December 2026  
-**Current Phase:** Phase 5: RAG + Agent Integration (core complete)  
-**Current Status:** Active Development (re-ingest and verify, then choose Phase 6, 7 or 8)
+**Last Updated:** 9 December 2026  
+**Current Phase:** Phase 5: RAG + Agent Integration (complete; repository visibility decision pending)  
+**Current Status:** Active Development (next: controlled cluster actions design, see 9.2)
 
 ---
 
@@ -100,7 +100,7 @@ Verify the actual current project path before executing commands.
 
 # 3. Current Development Summary
 
-Phases 1–4 are complete and the core of Phase 5 is complete. The application can:
+Phases 1–5 are complete (verified 9 Dec 2026). The application can:
 
 1. Connect to a Kubernetes cluster (kubeconfig or in-cluster), with request timeouts.
 2. Retrieve cluster, node, namespace, pod, deployment, service (with endpoints) and event information, and pod logs.
@@ -391,7 +391,7 @@ Supporting tools in `knowledge-tools/`:
 
 ## 4.18 RAG Foundation: Ingestion
 
-Status: Done (Phase 4, Step 4, commit `5694e85`). T1 and T2 were run by the developer (collection built; retrieval tests in 4.19 pass against it). T3–T7 results not yet recorded.
+Status: Done (Phase 4, Step 4, commit `5694e85`). T1–T7 passed (developer, T1–T2 on 8 Dec, T3–T7 on 9 Dec 2026).
 
 Command:
 
@@ -475,7 +475,7 @@ Status: Done (Phase 5, Step 2, commit `59c2897`)
 
 ## 4.22 Services Tool
 
-Status: Implemented 8 Dec 2026 (not yet run against a cluster)
+Status: Implemented 8 Dec 2026, verified against a cluster 9 Dec 2026 (endpoint counts match `kubectl get endpoints`)
 
 - `app/tools/kubernetes/services.py`: `get_services(namespace=None, include_endpoints=False)`. With `include_endpoints=True` it makes one extra read-only call (core/v1 Endpoints) and adds `endpoints` to each Service: `ready_count`, `not_ready_count` and up to 10 pod names for each. `ExternalName` Services get `endpoints: null`; Services without a selector get a note that endpoints are managed manually.
 - The REST endpoint `/api/v1/services` still calls `get_services(namespace)`, so its response is unchanged.
@@ -535,7 +535,7 @@ infraMind-ai/
 ├── compose.yaml
 ├── .env.example                      (complete template, no secret values)
 ├── requirements.txt                  (qdrant-client pinned)
-├── README.md                         (structure section outdated)
+├── README.md
 ├── test_connection.py
 ├── test_metrics.py
 ├── test_node_metrics.py
@@ -674,7 +674,7 @@ Status: Completed
 - [x] Conversation Management API, router registered in `main.py`.
 - [x] Chat integration with `conversation_store.touch()`.
 - [x] `sqlalchemy>=2.0` in `requirements.txt`.
-- [ ] Update `INFRA_MIND_ARCHITECTURE.md` Section 17 table (still says tool error handling "In progress"; also mark RAG as implemented).
+- [x] Update `INFRA_MIND_ARCHITECTURE.md` Section 17 table (9 Dec 2026).
 
 ## Phase 3.5: Hardening
 
@@ -699,7 +699,7 @@ Status: Completed (8 Dec 2026)
 - [x] Step 3: initial knowledge base (11 runbooks, 3 environment, 3 architecture documents) and `knowledge-tools/`.
 - [x] Step 3 follow-up: architecture documents corrected (8 Dec).
 - [x] Step 4: chunking and ingestion (`documents.py`, `vector_store.py`, `ingest.py`), commit `5694e85`.
-- [ ] Step 4 verification: record T3–T7 (4.18). T1–T2 done.
+- [x] Step 4 verification: T1–T7 passed (4.18, 9 Dec 2026).
 - [x] Step 5: retriever `app/rag/retriever.py` (4.19).
 - [x] Step 6: retrieval test `test_retrieval.py`, 10/10 (4.19).
 
@@ -714,7 +714,7 @@ Status: Core completed (8 Dec 2026)
 - [x] Source references (`source > section`).
 - [x] Missing or irrelevant results (`RAG_MIN_SCORE`, `found: 0`).
 - [x] Troubleshooting workflows tested end to end (developer, 8 Dec).
-- [x] `services_tool` with endpoints (4.22), code done; run against a cluster still pending.
+- [x] `services_tool` with endpoints (4.22), verified against a cluster 9 Dec 2026.
 - [ ] Optional: diversify results across documents (group by `source` or MMR) if answers feel narrow.
 - [ ] Optional: knowledge upload API `POST /api/v1/knowledge/documents` (7.12).
 
@@ -752,28 +752,24 @@ Status: Future
 
 # 9. Immediate Next Task
 
-## 9.1 Commit and re-ingest (8 Dec changes)
+Section 9 of 8 Dec (commit, re-ingest, retrieval re-test, `services_tool` cluster check) and ingestion tests T3–T7 were completed by the developer on 9 Dec 2026. Phase 5 core work is closed.
 
-1. Commit the 8 Dec changes (services tool, corrected knowledge documents, cleanup, template, this document).
-2. Re-ingest so the agent sees the corrected documents (only the 4 changed files are embedded):
+## 9.1 Remaining Phase 5 housekeeping
 
-```bash
-python -m app.rag.ingest
-```
+1. ~~Update `README.md`~~: done 9 Dec 2026.
+2. Decide repository visibility versus `knowledge/environment/` (Section 12, item 2): make the repository private, or `git rm -r --cached knowledge/environment` and add it to `.gitignore`.
 
-Expected: 4 updated (`architecture/inframind-configuration.md`, `architecture/inframind-overview.md`, `architecture/inframind-tools-and-errors.md`, `runbooks/service-no-endpoints.md`), 13 unchanged. A local dry run counted 17 files and 102 chunks.
+## 9.2 Next feature: controlled cluster actions (proposed 9 Dec 2026, not started)
 
-3. Re-run `python test_retrieval.py` (should stay 10/10).
+The developer wants the agent to perform actions on request: update a workload's image tag, restart a deployment, delete a pod. This changes decision 7.2 (read-only) and needs its own design before code. Proposed design (discussed, not yet agreed):
 
-## 9.2 Verify services_tool against a cluster
+- Separate action tools (`set_image`, `restart_deployment`, `delete_pod`), registered only when `ACTIONS_ENABLED=true`.
+- Validation plus a server-side dry run before anything is proposed; protected namespaces always blocked; optional namespace allowlist.
+- Human approval for every action: the tool pauses the graph with LangGraph `interrupt()`; the chat API returns `confirmation_required`; a new endpoint (`POST /api/v1/chat/confirm`) resumes or cancels.
+- Audit table `action_audit` via `DATABASE_URL`.
+- RBAC phase 1: one service account with an `inframind-operator` role (patch deployments, delete pods). Later: user login plus Kubernetes impersonation so cluster RBAC decides per user.
 
-- Ask in chat: "Do any services in namespace X have no endpoints?" and check that `services_tool` is called and the counts match `kubectl get endpoints -n X`.
-- Ask: "How does InfraMind handle tool errors?" and check that the answer now cites `architecture/inframind-tools-and-errors.md` and mentions HTTP 503 for provider failures (not 500).
-
-## 9.3 Open decisions
-
-- Repository visibility versus `knowledge/environment/` (Section 12, item 2).
-- Next phase: 6 (multi-cluster), 7 (React frontend, recommended for visible progress) or 8 (production readiness).
+Open questions for the developer: does "update service tag" mean the container image tag on a Deployment; is approval required for every action; should scaling be included in phase 1.
 
 ---
 
@@ -920,18 +916,18 @@ Never commit `.env` or expose API keys.
 | 1 | Gemini API key committed in the env template | A key was pushed in the template in commit `d9e4404`. | **Resolved 8 Dec 2026** (reported by the developer): key revoked, template value blanked. The old value remains in Git history, which is harmless once revoked. |
 | 2 | Environment documents are public | `knowledge/environment/` describes a real cluster (platform name, namespaces, workload names, versions) and is pushed to the public repository. | Decide: make the repository private, or remove the folder from git and add `knowledge/environment/` to `.gitignore` (ingestion still reads it from disk). |
 | 3 | Template content | Was missing several settings and had stray `(venv)` text. | **Resolved 8 Dec 2026**: `.env.example` lists every setting by area, with no secret values. |
-| 4 | Architecture knowledge documents were outdated | Written from an older snapshot (no RAG, wrong HTTP codes, error categories "not implemented"). | **Resolved 8 Dec 2026**: rewritten against the code. Re-ingest to apply (9.1). |
+| 4 | Architecture knowledge documents were outdated | Written from an older snapshot (no RAG, wrong HTTP codes, error categories "not implemented"). | **Resolved 8 Dec 2026**: rewritten against the code; re-ingested 9 Dec 2026 (agent cites the corrected documents). |
 | 5 | Cleanup | Stray code in `app/persistence/__init__.py`, unused `app/llm/provider.py`. | **Resolved 8 Dec 2026**. |
 | 6 | Stale comment in `compose.yaml` | Mentioned a `docker run` volume that never existed. | **Resolved 8 Dec 2026**. |
 | 7 | Sessions from before tool error handling | Sessions where a tool failed before 7 Dec may contain a tool call without a result. | Clear them with `DELETE /api/v1/conversations/{id}/messages`. |
 | 8 | Old sessions have no metadata | Sessions created before metadata existed return 404 on conversation endpoints until chat touches them. | None needed. |
 | 9 | Postgres path untested | Checkpointer and metadata store Postgres branches have not been run. | Phase 8. |
 | 10 | Two connections to one SQLite file | Checkpointer (sqlite3) and metadata store (SQLAlchemy) both write to `inframind.sqlite`; WAL and 30 s timeouts are set. | Acceptable for development. |
-| 11 | No services tool for the agent | | **Resolved 8 Dec 2026**: `services_tool` with endpoints (4.22). Not yet run against a cluster. |
+| 11 | No services tool for the agent | | **Resolved 8 Dec 2026**: `services_tool` with endpoints (4.22). Verified against a cluster 9 Dec 2026. |
 | 12 | REST endpoints return generic 503 | `main.py` does not use `classify_tool_error`. | Optional hardening. |
 | 13 | Tests are standalone scripts | Root-level `test_*.py`. | Move to pytest under `tests/` (Phase 8). |
 | 14 | Concurrent requests on one session | Not handled specially. | Out of scope for now. |
-| 15 | README outdated | Project structure and setup steps do not mention persistence, RAG, `compose.yaml` or the env template. | Update when Phase 4 is done. |
+| 15 | README outdated | Project structure and setup steps do not mention persistence, RAG, `compose.yaml` or the env template. | **Resolved 9 Dec 2026**: README rewritten (stack, structure, setup, endpoints, knowledge base, configuration, tests, roadmap). |
 | 16 | Gemini 503 under high demand | `gemini-3.5-flash-lite` returned `503 UNAVAILABLE` during testing (8 Dec). Handled as HTTP 503. | Retry later or change `LLM_MODEL`; fallback model in Phase 8. |
 
 ---
@@ -942,7 +938,7 @@ Never commit `.env` or expose API keys.
 |---|---|
 | FastAPI backend | Completed |
 | Kubernetes integration | Completed (timeouts added) |
-| Kubernetes tools (13, read-only) | Completed; `services_tool` not yet run against a cluster |
+| Kubernetes tools (13, read-only) | Completed; `services_tool` verified 9 Dec |
 | Metrics and resource analysis | Completed |
 | LangGraph agent | Completed |
 | Gemini integration | Completed (timeout, retries, 503 on failure) |
@@ -952,8 +948,8 @@ Never commit `.env` or expose API keys.
 | Tool error handling | Completed (Kubernetes and knowledge tools) |
 | Qdrant (Docker Compose) | Completed |
 | Embedding factory | Completed |
-| Knowledge base | Completed; architecture docs corrected 8 Dec (re-ingest pending) |
-| Ingestion | Completed; T3–T7 not yet recorded |
+| Knowledge base | Completed; corrected documents re-ingested 9 Dec |
+| Ingestion | Completed; T1–T7 passed |
 | Retriever | Completed (10/10) |
 | RAG + agent integration | Core completed |
 | React frontend | Pending |
@@ -964,7 +960,7 @@ Never commit `.env` or expose API keys.
 
 # 14. Latest Session Update
 
-**Date:** 8 December 2026
+**Date:** 9 December 2026
 
 ### Session 4: Hardening and Phase 4 start
 
@@ -1008,9 +1004,23 @@ Not done:
 
 - Re-ingestion after the document changes; `services_tool` against a cluster; T3–T7.
 
+### Session 7: Phase 5 verification and docs (9 Dec 2026)
+
+Completed (developer runs, results reported in session):
+
+- Re-ingestion of the 4 corrected documents; `test_retrieval.py` still 10/10.
+- `services_tool` verified against a cluster; the tool-errors question cites `architecture/inframind-tools-and-errors.md` and states HTTP 503.
+- Ingestion tests T3–T7 passed (idempotent run, payload fields, changed file, deleted file, model mismatch).
+- Architecture document status tables updated; README rewritten; this document updated.
+
+Not done:
+
+- Repository visibility decision (9.1).
+- Controlled cluster actions: design discussed, open questions in 9.2.
+
 ### Next Action
 
-Section 9: commit, re-ingest, verify `services_tool`, then choose the next phase.
+Section 9.1, then the design for 9.2.
 
 ---
 
@@ -1031,14 +1041,18 @@ Section 9: commit, re-ingest, verify `services_tool`, then choose the next phase
 | 7 Dec 2026 | LLM failure handling (503, timeout, retries) | Completed |
 | 7 Dec 2026 | Qdrant via Docker Compose | Completed |
 | 7 Dec 2026 | RAG config and embedding factory | Completed |
-| 7 Dec 2026 | Initial knowledge base and knowledge tools | Completed; corrections pending |
+| 7 Dec 2026 | Initial knowledge base and knowledge tools | Completed; corrected 8 Dec |
 | 7 Dec 2026 | Gemini key found in public `.env-example` | Resolved 8 Dec |
-| 7 Dec 2026 | Knowledge ingestion (chunking, Qdrant collection, incremental upsert) | Completed (T3–T7 pending) |
+| 7 Dec 2026 | Knowledge ingestion (chunking, Qdrant collection, incremental upsert) | Completed (T1–T7 passed 9 Dec) |
 | 8 Dec 2026 | Retriever and retrieval test (10/10, `RAG_MIN_SCORE=0.60`) | Completed |
 | 8 Dec 2026 | `knowledge_search_tool` and agent integration with source citations | Completed |
 | 8 Dec 2026 | Gemini key removed from template and revoked | Completed (developer) |
-| 8 Dec 2026 | `services_tool` with endpoints | Implemented; cluster test pending |
-| 8 Dec 2026 | Architecture knowledge documents corrected; cleanup; complete `.env.example` | Completed; re-ingest pending |
+| 8 Dec 2026 | `services_tool` with endpoints | Completed; verified 9 Dec |
+| 8 Dec 2026 | Architecture knowledge documents corrected; cleanup; complete `.env.example` | Completed; re-ingested 9 Dec |
+| 9 Dec 2026 | Re-ingest, retrieval re-test (10/10), `services_tool` cluster check, ingestion T3–T7 | Completed (developer) |
+| 9 Dec 2026 | Architecture document status tables updated (Sections 4, 5.6, 5.7, 17) | Completed |
+| 9 Dec 2026 | README rewritten for current state | Completed |
+| 9 Dec 2026 | Controlled cluster actions proposed (9.2) | Design pending |
 
 Add a new entry whenever a meaningful development milestone is completed.
 

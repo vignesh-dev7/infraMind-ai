@@ -5,7 +5,7 @@
 **Document Type:** Technical Architecture & Design Specification  
 **Project:** InfraMind AI  
 **Status:** Architecture in Development  
-**Last Updated:** 19 November 2026
+**Last Updated:** 9 December 2026
 
 ---
 
@@ -176,7 +176,7 @@ flowchart TB
 
     subgraph STORAGE["Persistence"]
         SQLITE[SQLite Checkpointer]
-        META[Conversation Metadata - Planned]
+        META[Conversation Metadata]
     end
 
     U --> UI
@@ -224,8 +224,8 @@ The diagram represents the intended logical architecture. Some components are im
 | Agent Orchestration | LangGraph | Stateful agent workflow | Implemented |
 | Kubernetes Client | Kubernetes Python Client | Cluster communication | Implemented |
 | Conversation Persistence | SQLite | LangGraph checkpoints | Implemented |
-| Vector Database | Qdrant | Semantic document retrieval | Planned |
-| Embeddings | Configurable embedding model | Vector generation | Planned |
+| Vector Database | Qdrant | Semantic document retrieval | Implemented |
+| Embeddings | Configurable embedding model (Gemini `gemini-embedding-001`, 768 dims) | Vector generation | Implemented |
 | Frontend | React | Chat interface | Planned |
 | Containerization | Docker | Application packaging | Planned |
 | Deployment | Kubernetes | Application deployment | Planned |
@@ -519,7 +519,7 @@ Prefer normalized responses containing relevant fields and operational evidence.
 
 ## 5.6 Knowledge Retrieval Layer (RAG)
 
-Status: Planned
+Status: Implemented (Markdown knowledge base, incremental ingestion, retriever, `knowledge_search_tool`)
 
 RAG stands for Retrieval-Augmented Generation.
 
@@ -587,7 +587,7 @@ The embedding model should be configurable and consistent between document inges
 
 ### Vector Database
 
-Planned technology: Qdrant.
+Technology: Qdrant (separate service; Docker Compose in development).
 
 Responsibilities:
 
@@ -665,7 +665,7 @@ It stores workflow and conversation state, not semantic document knowledge.
 
 ### Conversation Metadata
 
-Status: Planned
+Status: Implemented (`conversations` table via `DATABASE_URL`; user ownership and cluster association still planned)
 
 A separate metadata mechanism should manage:
 
@@ -1243,11 +1243,14 @@ Daily implementation progress belongs in:
 | LangGraph workflow | Implemented |
 | SQLite conversation checkpointing | Implemented |
 | Session-aware chat API | Implemented |
-| Conversation management API | Planned |
-| Conversation metadata | Planned |
-| RAG pipeline | Planned |
-| Embedding integration | Planned |
-| Qdrant integration | Planned |
+| Conversation management API | Implemented |
+| Conversation metadata | Implemented |
+| Structured tool error handling | Implemented |
+| Timeouts and retries (Kubernetes, LLM, Qdrant) | Implemented |
+| RAG pipeline (ingestion, retriever, knowledge_search_tool) | Implemented |
+| Embedding integration (provider-independent factory) | Implemented |
+| Qdrant integration (Docker Compose) | Implemented |
+| PostgreSQL persistence | Implemented, untested |
 | React UI | Planned |
 | Multi-cluster support | Future |
 | Controlled remediation | Future |
