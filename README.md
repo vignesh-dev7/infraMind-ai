@@ -63,7 +63,7 @@ infraMind-ai/
 │   ├── test_*.py                    Standalone test scripts
 │   ├── requirements.txt
 │   └── .env.example                 Configuration template
-├── frontend/                        React app (Phase 7, in progress)
+├── frontend/                        React + TypeScript + MUI web app (Phase 7, in progress)
 ├── docs/                            Architecture and continuity documents
 ├── compose.yaml                     Qdrant for local development
 ├── README.md
@@ -137,6 +137,17 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 | `http://127.0.0.1:8000/docs` | Swagger UI |
 | `http://127.0.0.1:8000/redoc` | ReDoc |
 | `http://localhost:6333/dashboard` | Qdrant dashboard |
+
+### Frontend (development)
+
+Requires Node.js 22. From `frontend/`:
+
+```bash
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`. The dev server forwards `/api` to the backend at `http://localhost:8000` (override with `INFRAMIND_API_URL`). Other scripts: `npm run build`, `npm run lint`, `npm run typecheck`, `npm run format`.
 
 ## 7. Using the Chat API
 

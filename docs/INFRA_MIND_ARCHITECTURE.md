@@ -697,6 +697,7 @@ Responsibilities:
 - Conversation sidebar backed by the Conversation Management API (list, create, rename, clear, delete).
 - Tool visibility: which tools the agent called for an answer, from `GET /conversations/{id}/messages?include_tools=true`.
 - Cluster dashboard built only from existing read-only REST endpoints (cluster health, nodes, pods, events, metrics, recommendations).
+- Floating assistant: a right-side drawer available on every page (launcher button, top-bar field, Ctrl/⌘+K). It sits beside the page on wide screens and is resizable; on small screens it is a full-screen overlay. Dashboard actions open it with a prepared question. Chat components are shared between the drawer and the full-page conversations view.
 
 Rules:
 
@@ -727,7 +728,13 @@ infraMind-ai/
 │   ├── Dockerfile
 │   └── .dockerignore
 ├── frontend/
-│   ├── src/                     React application (api client, pages, components)
+│   ├── src/
+│   │   ├── app/                 providers, routes, layout (shell, navigation, top bar)
+│   │   ├── theme/               design tokens, palettes, typography, MUI overrides
+│   │   ├── api/                 typed API client (the only code that calls the backend)
+│   │   ├── features/            dashboard/, assistant/, chat/, conversations/
+│   │   ├── components/          shared UI (panels, status, empty/unavailable states)
+│   │   ├── hooks/, utils/
 │   ├── nginx.conf               Static files + /api reverse proxy (container only)
 │   ├── package.json
 │   ├── vite.config.ts           Dev server proxy /api -> localhost:8000

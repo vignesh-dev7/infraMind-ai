@@ -4,8 +4,8 @@
 **Document Type:** Development Handover and Progress Tracker  
 **Project:** InfraMind AI  
 **Last Updated:** 9 December 2026  
-**Current Phase:** Phase 7: Frontend and Docker deployment (planned 9 Dec 2026, not started)  
-**Current Status:** Active Development (Phase 7 Step 1 done, developer verification pending, see 9.1)
+**Current Phase:** Phase 7: Frontend and Docker deployment (in progress)  
+**Current Status:** Active Development (Phase 7 Step 2 done, design review pending, see 9.1)
 
 ---
 
@@ -483,6 +483,31 @@ Status: Implemented 8 Dec 2026, verified against a cluster 9 Dec 2026 (endpoint 
 - core/v1 Endpoints is covered by the `view` ClusterRole. It is deprecated from Kubernetes 1.33 in favour of EndpointSlices but still served; switch to `discovery.k8s.io/v1` if needed.
 - `pods_tool` does not return pod labels, so selector-versus-label comparison still needs `kubectl get pods --show-labels`.
 
+## 4.23 Frontend Scaffold, Theme and App Shell
+
+Status: Done 9 Dec 2026 (Phase 7 Step 2), not yet committed. Written by Claude.
+
+Checks run: `npm run typecheck`, `npm run lint`, `npm run format:check` and `npm run build` all pass. Screenshots taken with a headless browser of the dashboard (dark and light), the open assistant drawer, a dashboard "Investigate" action filling the composer, the mobile drawer and the conversations page; no console errors. Not checked: against the real backend (nothing calls the API yet).
+
+Stack (exact versions pinned in `frontend/package.json`, each at least two weeks old when installed): React 19.3, TypeScript 6.0, Vite 8.3, MUI 9.6, MUI X Charts 9.18, MUI X Data Grid 9.18, TanStack Query 5, React Router 7, react-markdown 10 + remark-gfm, Inter Variable and JetBrains Mono (bundled, no CDN), ESLint 10 + typescript-eslint, Prettier 3.
+
+Layout of `frontend/src/`:
+
+| Folder | Contents |
+|---|---|
+| `app/` | `App.tsx` (providers), `routes.tsx` (lazy-loaded pages), `paths.ts`, `layout/` (AppShell, NavRail, TopBar), NotFoundPage |
+| `theme/` | `tokens.ts` (only place colours, spacing, radii, layout sizes are defined), `palette.ts`, `typography.ts`, `components.ts` (MUI overrides), `index.ts` (`createAppTheme(mode)`), color-mode provider and hook, type augmentation |
+| `features/dashboard/` | `DashboardPage`, `constants.ts`, `components/` (KpiStrip, NodeUsageChart, PodPhaseChart, NamespaceUsageChart, WarningEventsTable, RecommendationsTable, DashboardToolbar, PanelMenu, chart helpers), `preview/sampleData.ts` (removed in Step 4) |
+| `features/assistant/` | `AssistantProvider` + `assistantContext` (`open`, `width`, `draft`, `ask(question)`, Ctrl/⌘+K), `components/` (AssistantLauncher, AssistantDrawer, SessionSwitcher), `suggestions.ts` |
+| `features/chat/` | `ChatPage` (full page), `components/Composer` (shared by drawer and page) |
+| `components/` | Shared: PageHeader, Panel, StatusChip/StatusDot, Kbd, BrandMark, `dataGridStyles.ts`, `states/` (EmptyState, UnavailableState) |
+| `hooks/` | `usePersistentState` (localStorage-backed UI preferences) |
+| `utils/` | `format.ts` (percent, CPU, memory, relative time, axis labels) |
+
+Conventions: imports outside the current folder use the `@/` alias (enforced by ESLint); `theme.spacing(1)` = 4 px; components read colours from the theme only; UI preferences (theme, sidebar, drawer open and width, refresh interval) are kept in localStorage under `inframind.*` keys.
+
+Commands (from `frontend/`): `npm install`, `npm run dev` (http://localhost:5173, proxies `/api` to `http://localhost:8000`; override with `INFRAMIND_API_URL`), `npm run build`, `npm run lint`, `npm run typecheck`, `npm run format`.
+
 ---
 
 # 5. Current Repository Structure
@@ -541,7 +566,7 @@ infraMind-ai/
 │   ├── test_embeddings.py
 │   ├── test_retrieval.py
 │   └── test_knowledge_tool.py
-├── frontend/                         (Phase 7, not created yet)
+├── frontend/                         (Phase 7 Step 2: scaffold, theme, shell; see 4.23)
 ├── docs/
 │   ├── INFRA_MIND_ARCHITECTURE.md
 │   └── PROJECT_CONTINUITY.md
@@ -684,6 +709,14 @@ Implement one module at a time: understand, inspect, agree on the design, implem
 - Development keeps the non-container workflow; only `qdrant` is started from Compose.
 - Details: architecture document Section 10.2.
 
+## 7.18 Floating Assistant and Visual Direction (decided 9 Dec 2026)
+
+- The assistant is available on every page: a quiet "Ask InfraMind" button bottom right (hidden on `/chat`), the top-bar "Ask InfraMind…" field and Ctrl/⌘+K open a right-side drawer.
+- On wide screens the drawer sits beside the page (the page narrows; nothing is covered), is resizable (360–720 px, double-click resets to 440) and remembers its width and open state. Below the `md` breakpoint it becomes a full-screen overlay.
+- Session switching happens in a popover from the drawer title: search, new conversation, sessions grouped by date, rename, clear and delete per session. "Expand" opens the same conversation on `/chat`.
+- Dashboard "Ask" actions (panel menus, Investigate on warning events, Explain on recommendations, Summarize health) open the drawer with a prepared question. Chat code is shared by the drawer and the full page.
+- Visual direction: operations console, not a generic AI site. Dark theme by default with a light theme; neutral greys with one deep-blue accent; colour only for status (green, amber, red); flat surfaces with 1 px borders, no gradients or glow; compact 13 px type with tabular numbers and monospace for resource names; skeletons for loading; explicit "unavailable" states instead of zeros.
+
 ---
 
 # 8. Current Development Roadmap
@@ -760,17 +793,21 @@ Status: Future
 
 ## Phase 7: Frontend and Docker Deployment
 
-Status: Planned 9 Dec 2026, next to start (estimate about 2.5–3 weeks)
+Status: In progress (started 9 Dec 2026; estimate about 3 weeks). Claude writes the frontend code; the developer reviews each step.
 
-- [x] Step 1: Restructure into `backend/` (7.15), done 9 Dec 2026: `git mv` (72 renames), `.gitignore` updated, `.env` moved, paths checked (`PROJECT_ROOT` → `backend/`, `check_kb.py` all ok, `compileall` ok). Developer verification pending (9.1).
-- [ ] Step 2: Scaffold `frontend/` (Vite, React, TypeScript, MUI, MUI X Charts); Vite proxy `/api` → `localhost:8000`; `.gitignore` adds `node_modules/`, `dist/`.
-- [ ] Step 3: Typed API client (chat, conversations, cluster endpoints) and shared error handling (503 → retryable message).
-- [ ] Step 4: App shell (MUI layout, navigation, light/dark theme) and Chat page (Markdown answers with Sources, loading state).
-- [ ] Step 5: Conversation sidebar (list, new, rename, clear, delete).
-- [ ] Step 6: Tool visibility ("Tools used" panel from `include_tools=true`).
-- [ ] Step 7: Dashboard page with MUI X Charts: cluster health summary, node CPU/memory usage, pod status breakdown, namespace usage, recent warning events, resource recommendations.
-- [ ] Step 8: Docker: `backend/Dockerfile`, `frontend/Dockerfile` (Node build → nginx) and `nginx.conf`, `.dockerignore` files, Compose services `backend` and `frontend` with health checks, volumes and ports (7.17); verify the full stack at `http://localhost:3000`.
-- [ ] Step 9: README, Section 10 commands, architecture status updated; Phase 7 closed.
+Step order revised 9 Dec 2026 after adding the floating assistant (7.18):
+
+- [x] Step 1: Restructure into `backend/` (7.15). Done 9 Dec 2026, committed by the developer (`01237db`).
+- [x] Step 2: Scaffold, theme and app shell for design review. Done 9 Dec 2026 (see 4.23). Dashboard and drawer use clearly labelled sample data; chat is not connected.
+- [ ] Step 3: Typed API client (`src/api/`: chat, conversations, cluster endpoints), `ApiError` with status and retryable flag (503 → retry message).
+- [ ] Step 4: Dashboard on live data: replace `preview/sampleData.ts` with TanStack Query hooks; namespace filter and auto refresh wired; per-panel loading, empty and unavailable states (metrics-server down → "unavailable", never zero).
+- [ ] Step 5: Chat components: message list, Markdown answers with Sources, loading and error states.
+- [ ] Step 6: Assistant drawer connected: send and receive, session switcher (search, grouped by date, rename, clear, delete), active session remembered.
+- [ ] Step 7: Dashboard "Ask" actions verified end to end (panel menus, Investigate on events, Explain on recommendations, Summarize health).
+- [ ] Step 8: Full-page `/chat` with permanent session list; drawer "expand" opens the same session.
+- [ ] Step 9: Tool visibility ("Tools used" panel from `include_tools=true`).
+- [ ] Step 10: Docker: `backend/Dockerfile`, `frontend/Dockerfile` (Node build → nginx) and `nginx.conf`, `.dockerignore` files, Compose services `backend` and `frontend` with health checks, volumes and ports (7.17); verify the full stack at `http://localhost:3000`. Resolve the npm registry question first (Section 12, item 17).
+- [ ] Step 11: README, Section 10 commands, architecture status updated; Phase 7 closed.
 
 ## Phase 8: Production Readiness
 
@@ -791,20 +828,15 @@ Status: Future
 
 Phase 5 is closed (verified 9 Dec 2026). Next is Phase 7 (Section 8): frontend plus Docker deployment.
 
-## 9.1 Phase 7 Step 1: verify the restructure (developer)
+## 9.1 Phase 7: review Step 2, then Step 3
 
-Done by Claude on 9 Dec 2026: backend files moved to `backend/` with `git mv`; `.gitignore` adds `node_modules/`, `dist/`, `*.local`; `backend/.env` moved; README, Sections 5 and 10 updated. Checked without dependencies: `compileall` ok, `PROJECT_ROOT` resolves to `backend/`, `check_kb.py knowledge` all ok. Not checked: running the app (no venv or services on that machine).
+Step 1 (restructure) was committed by the developer (`01237db`). Step 2 (scaffold, theme, app shell, assistant drawer and dashboard design preview) is done but not committed (4.23).
 
-To do on the development machine:
+To do:
 
-1. Move `inframind.sqlite` (and any `-wal`/`-shm` files) into `backend/` if it exists at the root; move `.env` if not already there.
-2. Delete the old root `venv`, create `backend/venv`, install `requirements.txt` (Section 10).
-3. From `backend/`: start uvicorn; `python -m app.rag.ingest` must report 17 unchanged; `python test_retrieval.py` must be 10/10; one chat request must continue an existing session (proves the SQLite file was found).
-4. Commit the move.
-
-Next: Phase 7 Step 2 (scaffold `frontend/`).
-
-Open question: who writes the Phase 7 code (the developer step by step as before, or Claude).
+1. Developer reviews the look: from `frontend/`, `npm install` then `npm run dev`, open http://localhost:5173 (light and dark, drawer, a dashboard "Investigate" action, narrow window).
+2. Apply any style feedback, then commit `frontend/`.
+3. Step 3: typed API client.
 
 ## 9.2 Open decisions
 
@@ -994,6 +1026,7 @@ Never commit `.env` or expose API keys. The default SQLite file is `backend/infr
 | 14 | Concurrent requests on one session | Not handled specially. | Out of scope for now. |
 | 15 | README outdated | Project structure and setup steps do not mention persistence, RAG, `compose.yaml` or the env template. | **Resolved 9 Dec 2026**: README rewritten (stack, structure, setup, endpoints, knowledge base, configuration, tests, roadmap). |
 | 16 | Gemini 503 under high demand | `gemini-3.5-flash-lite` returned `503 UNAVAILABLE` during testing (8 Dec). Handled as HTTP 503. | Retry later or change `LLM_MODEL`; fallback model in Phase 8. |
+| 17 | Frontend lockfile points at a private npm registry | `frontend/package-lock.json` resolves packages from the npm registry configured on the development machine (not public npm). Installs on machines without access to it, including Docker builds, will fail. Pointing the project at public npm with a project `.npmrc` was blocked by the session's permission check, so it was not done. | Developer decides before Step 10: keep the private registry (and give Docker builds access), or switch the project to public npm and regenerate the lockfile. |
 
 ---
 
@@ -1017,7 +1050,7 @@ Never commit `.env` or expose API keys. The default SQLite file is `backend/infr
 | Ingestion | Completed; T1–T7 passed |
 | Retriever | Completed (10/10) |
 | RAG + agent integration | Core completed |
-| React frontend (MUI, MUI X Charts) | Planned, Phase 7 next |
+| React frontend (MUI, MUI X Charts) | In progress: scaffold, theme, shell and design preview done |
 | Docker deployment (backend, frontend, Qdrant) | Planned, Phase 7 Step 8 |
 | Multi-cluster support | Future |
 | Production deployment | Future |
@@ -1087,7 +1120,7 @@ Not done:
 
 ### Next Action
 
-Verify the restructure (9.1), then Phase 7 Step 2.
+Design review of Phase 7 Step 2 (9.1), then Step 3 (API client).
 
 ---
 
@@ -1121,7 +1154,9 @@ Verify the restructure (9.1), then Phase 7 Step 2.
 | 9 Dec 2026 | README rewritten for current state | Completed |
 | 9 Dec 2026 | Controlled cluster actions proposed | Moved to Later list (9.3) |
 | 9 Dec 2026 | Phase 7 planned: backend/frontend split, React + MUI + MUI X Charts, Docker Compose deployment | Planned |
-| 9 Dec 2026 | Phase 7 Step 1: backend moved into `backend/` | Done; developer verification pending |
+| 9 Dec 2026 | Phase 7 Step 1: backend moved into `backend/` | Done; committed `01237db` |
+| 9 Dec 2026 | Floating assistant drawer and dashboard "Ask" actions added to Phase 7 (7.18) | Decided |
+| 9 Dec 2026 | Phase 7 Step 2: frontend scaffold, theme, app shell, design preview | Done; review pending |
 
 Add a new entry whenever a meaningful development milestone is completed.
 
