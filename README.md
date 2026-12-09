@@ -40,45 +40,34 @@ User ─► POST /api/v1/chat ─► LangGraph agent ─► Gemini
 
 ```text
 infraMind-ai/
-├── app/
-│   ├── main.py                  FastAPI app and REST endpoints
-│   ├── api/
-│   │   ├── chat.py              POST /api/v1/chat
-│   │   └── conversations.py     Conversation management API
-│   ├── agents/
-│   │   ├── graph.py             LangGraph workflow and system prompt
-│   │   └── state.py             Agent state
-│   ├── llm/
-│   │   ├── config.py            LLM settings
-│   │   ├── factory.py           Provider factory (Gemini implemented)
-│   │   └── errors.py            LLMProviderError
-│   ├── tools/
-│   │   ├── kubernetes/          Connection, cluster/node/pod/deployment/service/event
-│   │   │                        reads, metrics and resource analysis, error handling,
-│   │   │                        ai_tools.py (13 LangChain tools)
-│   │   └── knowledge/
-│   │       └── ai_tools.py      knowledge_search_tool
-│   ├── rag/
-│   │   ├── config.py            RAG and embedding settings
-│   │   ├── embeddings.py        Embedding factory
-│   │   ├── documents.py         Markdown loading and chunking
-│   │   ├── vector_store.py      Qdrant client and collection checks
-│   │   ├── ingest.py            Ingestion command
-│   │   └── retriever.py         search_knowledge()
-│   └── persistence/
-│       ├── database.py          DATABASE_URL handling
-│       ├── checkpoint.py        LangGraph checkpointer (SQLite / Postgres)
-│       └── conversation_store.py Conversation titles and timestamps
-├── knowledge/                   Knowledge base (Markdown with front matter)
-│   ├── runbooks/                11 troubleshooting runbooks
-│   ├── environment/             Cluster-specific documents
-│   └── architecture/            Documents about InfraMind itself
-├── knowledge-tools/             Read-only RBAC, kubeconfig and snapshot helpers, check_kb.py
-├── docs/                        Architecture and continuity documents
-├── compose.yaml                 Qdrant for local development
-├── .env.example                 Configuration template
-├── requirements.txt
-└── test_*.py                    Standalone test scripts
+├── backend/                         Python backend (run all backend commands from here)
+│   ├── app/
+│   │   ├── main.py                  FastAPI app and REST endpoints
+│   │   ├── api/                     chat.py (POST /api/v1/chat), conversations.py
+│   │   ├── agents/                  graph.py (LangGraph workflow, system prompt), state.py
+│   │   ├── llm/                     config.py, factory.py (Gemini implemented), errors.py
+│   │   ├── tools/
+│   │   │   ├── kubernetes/          Connection, cluster/node/pod/deployment/service/event
+│   │   │   │                        reads, metrics and resource analysis, error handling,
+│   │   │   │                        ai_tools.py (13 LangChain tools)
+│   │   │   └── knowledge/           ai_tools.py (knowledge_search_tool)
+│   │   ├── rag/                     config, embeddings, documents (chunking), vector_store,
+│   │   │                            ingest (command), retriever
+│   │   └── persistence/             database.py (DATABASE_URL), checkpoint.py,
+│   │                                conversation_store.py
+│   ├── knowledge/                   Knowledge base (Markdown with front matter)
+│   │   ├── runbooks/                11 troubleshooting runbooks
+│   │   ├── environment/             Cluster-specific documents
+│   │   └── architecture/            Documents about InfraMind itself
+│   ├── knowledge-tools/             Read-only RBAC, kubeconfig and snapshot helpers, check_kb.py
+│   ├── test_*.py                    Standalone test scripts
+│   ├── requirements.txt
+│   └── .env.example                 Configuration template
+├── frontend/                        React app (Phase 7, in progress)
+├── docs/                            Architecture and continuity documents
+├── compose.yaml                     Qdrant for local development
+├── README.md
+└── .gitignore
 ```
 
 ## 4. Prerequisites
@@ -95,20 +84,22 @@ Clone and create a virtual environment:
 
 ```bash
 git clone <repository-url>
-cd infraMind-ai
+cd infraMind-ai/backend
 python3 -m venv venv
 source venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-Create your configuration and fill in secrets (at least `GEMINI_API_KEY`):
+Create your configuration in `backend/` and fill in secrets (at least `GEMINI_API_KEY`):
 
 ```bash
 cp .env.example .env
 ```
 
-`.env` is git-ignored. Never put real values in `.env.example`.
+`backend/.env` is git-ignored. Never put real values in `.env.example`.
+
+All backend commands below (uvicorn, ingestion, tests) run from `backend/` with the virtual environment active. Docker Compose commands run from the repository root.
 
 ## 6. Start the Services
 
@@ -122,14 +113,14 @@ kubectl get nodes
 
 Metrics tools need metrics-server (`minikube addons enable metrics-server`).
 
-Start Qdrant:
+Start Qdrant (from the repository root):
 
 ```bash
 docker compose up -d
 docker compose ps
 ```
 
-Load the knowledge base into Qdrant (only new or changed files are embedded):
+Load the knowledge base into Qdrant from `backend/` (only new or changed files are embedded):
 
 ```bash
 python -m app.rag.ingest
@@ -193,7 +184,7 @@ The response contains a `session_id`. Send it with the next message to continue 
 
 ## 9. Knowledge Base
 
-Documents are Markdown files under `knowledge/` with front matter (`title`, `doc_type`, `category`, `tags`, `resources`, `last_verified`). The files are the source of truth; Qdrant can always be rebuilt from them.
+Documents are Markdown files under `backend/knowledge/` with front matter (`title`, `doc_type`, `category`, `tags`, `resources`, `last_verified`). The files are the source of truth; Qdrant can always be rebuilt from them.
 
 ```bash
 python knowledge-tools/check_kb.py knowledge   # validate format
@@ -206,12 +197,12 @@ Run `--rebuild` after changing any `EMBEDDING_*` or `RAG_CHUNK_*` setting.
 
 ## 10. Configuration
 
-All settings live in `.env` (see `.env.example` for defaults).
+All settings live in `backend/.env` (see `backend/.env.example` for defaults).
 
 | Area | Variables |
 |---|---|
 | LLM | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, `GEMINI_API_KEY` |
-| Persistence | `DATABASE_URL` (empty = `inframind.sqlite`), `DB_POOL_MAX_SIZE` |
+| Persistence | `DATABASE_URL` (empty = `backend/inframind.sqlite`), `DB_POOL_MAX_SIZE` |
 | Kubernetes | `KUBERNETES_CONNECTION_MODE` (`auto`, `kubeconfig`, `incluster`), `KUBERNETES_CONNECT_TIMEOUT`, `KUBERNETES_READ_TIMEOUT`, `KUBERNETES_MAX_RETRIES` |
 | Qdrant | `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_COLLECTION`, `QDRANT_TIMEOUT_SECONDS` |
 | Embeddings and RAG | `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, `KNOWLEDGE_DIR`, `RAG_CHUNK_SIZE`, `RAG_CHUNK_OVERLAP`, `RAG_TOP_K`, `RAG_MIN_SCORE` |
@@ -224,7 +215,7 @@ pip install langgraph-checkpoint-postgres "psycopg[binary]" psycopg-pool
 
 ## 11. Tests
 
-The tests are standalone scripts in the project root (Qdrant and a cluster must be running for most of them):
+The tests are standalone scripts in `backend/`; run them from there (Qdrant and a cluster must be running for most of them):
 
 ```bash
 python test_conversation_store.py
@@ -250,9 +241,9 @@ python test_knowledge_tool.py
 
 ## 13. Security
 
-- Kubernetes access is read-only. For least privilege, run InfraMind with the read-only role in `knowledge-tools/inframind-readonly-rbac.yaml` (`make-readonly-kubeconfig.sh` creates a matching kubeconfig).
+- Kubernetes access is read-only. For least privilege, run InfraMind with the read-only role in `backend/knowledge-tools/inframind-readonly-rbac.yaml` (`make-readonly-kubeconfig.sh` creates a matching kubeconfig).
 - Credentials are never sent to the LLM. Tool output, including documentation text, is treated as data, not instructions.
-- Keep API keys in `.env` only. Never commit `.env`, kubeconfig files or secrets; check `git diff --cached` before committing.
+- Keep API keys in `backend/.env` only. Never commit `.env`, kubeconfig files or secrets; check `git diff --cached` before committing.
 - Local Qdrant has no authentication and is bound to `127.0.0.1`.
 
 ---

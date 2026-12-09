@@ -4,8 +4,8 @@
 **Document Type:** Development Handover and Progress Tracker  
 **Project:** InfraMind AI  
 **Last Updated:** 9 December 2026  
-**Current Phase:** Phase 5: RAG + Agent Integration (complete; repository visibility decision pending)  
-**Current Status:** Active Development (next: controlled cluster actions design, see 9.2)
+**Current Phase:** Phase 7: Frontend and Docker deployment (planned 9 Dec 2026, not started)  
+**Current Status:** Active Development (Phase 7 Step 1 done, developer verification pending, see 9.1)
 
 ---
 
@@ -487,64 +487,67 @@ Status: Implemented 8 Dec 2026, verified against a cluster 9 Dec 2026 (endpoint 
 
 # 5. Current Repository Structure
 
-As of 8 Dec 2026 (items marked * are new since 7 Dec):
+As of 9 Dec 2026 (Phase 7 Step 1: backend moved into `backend/`; contents unchanged since 8 Dec):
 
 ```text
 infraMind-ai/
-├── app/
-│   ├── main.py                       (REST endpoints, routers registered)
-│   ├── api/
-│   │   ├── chat.py                   (503 on LLMProviderError)
-│   │   └── conversations.py
-│   ├── agents/
-│   │   ├── graph.py                  (AGENT_TOOLS, knowledge prompt rules)
-│   │   └── state.py
-│   ├── llm/
-│   │   ├── config.py                 (timeout, retries)
-│   │   ├── errors.py
-│   │   └── factory.py
-│   ├── persistence/
-│   │   ├── __init__.py               (empty)
-│   │   ├── database.py
-│   │   ├── checkpoint.py
-│   │   └── conversation_store.py
-│   ├── rag/
-│   │   ├── __init__.py
-│   │   ├── config.py                 (+ MIN_SCORE)
-│   │   ├── embeddings.py
-│   │   ├── documents.py              (load and chunk)
-│   │   ├── vector_store.py           (Qdrant client, collection)
-│   │   ├── ingest.py                 (python -m app.rag.ingest)
-│   │   └── retriever.py              *  (search_knowledge)
-│   └── tools/
-│       ├── knowledge/                *
-│       │   └── ai_tools.py           (knowledge_search_tool)
-│       └── kubernetes/
-│           ├── ai_tools.py           (13 tools, + services_tool)
-│           ├── connection.py         (timeouts, retries)
-│           ├── errors.py
-│           ├── metrics.py            (_list_metrics, MetricsUnavailableError)
-│           ├── services.py           (+ endpoints summary)
-│           ├── cluster.py, nodes.py, namespaces.py, pods.py,
-│           └── deployments.py, events.py
-├── knowledge/                        (runbooks/, environment/, architecture/)
-├── knowledge-tools/
+├── backend/
+│   ├── app/
+│   │   ├── main.py                       (REST endpoints, routers registered)
+│   │   ├── api/
+│   │   │   ├── chat.py                   (503 on LLMProviderError)
+│   │   │   └── conversations.py
+│   │   ├── agents/
+│   │   │   ├── graph.py                  (AGENT_TOOLS, knowledge prompt rules)
+│   │   │   └── state.py
+│   │   ├── llm/
+│   │   │   ├── config.py                 (timeout, retries)
+│   │   │   ├── errors.py
+│   │   │   └── factory.py
+│   │   ├── persistence/
+│   │   │   ├── __init__.py               (empty)
+│   │   │   ├── database.py
+│   │   │   ├── checkpoint.py
+│   │   │   └── conversation_store.py
+│   │   ├── rag/
+│   │   │   ├── __init__.py
+│   │   │   ├── config.py                 (+ MIN_SCORE)
+│   │   │   ├── embeddings.py
+│   │   │   ├── documents.py              (load and chunk)
+│   │   │   ├── vector_store.py           (Qdrant client, collection)
+│   │   │   ├── ingest.py                 (python -m app.rag.ingest)
+│   │   │   └── retriever.py              (search_knowledge)
+│   │   └── tools/
+│   │       ├── knowledge/
+│   │       │   └── ai_tools.py           (knowledge_search_tool)
+│   │       └── kubernetes/
+│   │           ├── ai_tools.py           (13 tools, + services_tool)
+│   │           ├── connection.py         (timeouts, retries)
+│   │           ├── errors.py
+│   │           ├── metrics.py            (_list_metrics, MetricsUnavailableError)
+│   │           ├── services.py           (+ endpoints summary)
+│   │           ├── cluster.py, nodes.py, namespaces.py, pods.py,
+│   │           └── deployments.py, events.py
+│   ├── knowledge/                        (runbooks/, environment/, architecture/)
+│   ├── knowledge-tools/
+│   ├── .env.example                      (complete template, no secret values)
+│   ├── requirements.txt                  (qdrant-client pinned)
+│   ├── test_connection.py
+│   ├── test_metrics.py
+│   ├── test_node_metrics.py
+│   ├── test_conversation_store.py
+│   ├── test_tool_errors.py
+│   ├── test_qdrant_connection.py
+│   ├── test_embeddings.py
+│   ├── test_retrieval.py
+│   └── test_knowledge_tool.py
+├── frontend/                         (Phase 7, not created yet)
 ├── docs/
 │   ├── INFRA_MIND_ARCHITECTURE.md
 │   └── PROJECT_CONTINUITY.md
 ├── compose.yaml
-├── .env.example                      (complete template, no secret values)
-├── requirements.txt                  (qdrant-client pinned)
 ├── README.md
-├── test_connection.py
-├── test_metrics.py
-├── test_node_metrics.py
-├── test_conversation_store.py
-├── test_tool_errors.py
-├── test_qdrant_connection.py
-├── test_embeddings.py
-├── test_retrieval.py                 *
-└── test_knowledge_tool.py            *
+└── .gitignore                        (+ node_modules/, dist/)
 ```
 
 `app/llm/provider.py` (legacy, unused) was deleted on 8 Dec 2026.
@@ -653,6 +656,34 @@ Implement one module at a time: understand, inspect, agree on the design, implem
 - Every new setting is added to both `.env` and the template.
 - Templates must never contain real values (see Section 12).
 
+## 7.14 Phase Order Changed: Frontend Next (decided 9 Dec 2026)
+
+- Phase 7 (frontend) is built next using only what exists today (read-only API). Controlled actions, multi-cluster and the rest move to the Later list (Section 9.3).
+- Phase 7 also delivers Docker images for backend and frontend and a Compose setup that connects them (moved forward from Phase 8). Kubernetes manifests stay in Phase 8.
+
+## 7.15 Repository Split Into backend/ and frontend/ (decided 9 Dec 2026)
+
+- Backend code, knowledge base, knowledge tools, test scripts, `requirements.txt` and `.env.example` move to `backend/` with `git mv` (history kept). `docs/`, `compose.yaml`, `README.md` and `.gitignore` stay at the root. Layout: architecture document Section 6.1.
+- No Python changes are needed: `PROJECT_ROOT` is computed from the file location, and `load_dotenv()` searches upward from the code.
+- Qdrant stores `source` relative to `knowledge/`, so no re-ingestion is needed; a normal ingest run after the move must report 17 unchanged.
+- The local `venv` is recreated in `backend/` (a moved venv breaks); `.env` and `inframind.sqlite` are moved by hand (both git-ignored).
+
+## 7.16 Frontend Stack (decided 9 Dec 2026)
+
+- React + TypeScript + Vite; MUI for components; MUI X Charts for the dashboard; Markdown rendering for answers.
+- The frontend uses a relative `/api` base path: Vite proxy in development, nginx proxy in containers. No CORS changes in the backend.
+- One typed API client module; the frontend never calls Kubernetes, Qdrant or the LLM directly.
+
+## 7.17 Docker Deployment (decided 9 Dec 2026)
+
+- Services on one Compose network: `frontend` (nginx, container 8080, host 3000), `backend` (uvicorn, container 8000, host `127.0.0.1:8000` optional), `qdrant` (localhost only).
+- nginx serves the built app and proxies `/api/` to `http://backend:8000` with a read timeout of at least 120 s (chat waits for the full answer).
+- Backend: `python:3.12-slim`, non-root, one uvicorn worker, no `--reload`; `env_file: backend/.env`; Compose overrides `QDRANT_URL=http://qdrant:6333`; `DATABASE_URL` on a `/data` volume.
+- Kubernetes access from the container through a read-only mounted, self-contained kubeconfig (`make-readonly-kubeconfig.sh`), `KUBERNETES_CONNECTION_MODE=kubeconfig`. A plain Minikube kubeconfig (127.0.0.1, files under `~/.minikube`) does not work inside a container unchanged.
+- Ingestion inside containers: `docker compose run --rm backend python -m app.rag.ingest`.
+- Development keeps the non-container workflow; only `qdrant` is started from Compose.
+- Details: architecture document Section 10.2.
+
 ---
 
 # 8. Current Development Roadmap
@@ -727,13 +758,19 @@ Status: Future
 - [ ] Evaluate EKS, AKS, GKE; test on-premises Kubernetes (a K3s cluster is already used for the environment documents).
 - [ ] Cluster access authorization.
 
-## Phase 7: Frontend
+## Phase 7: Frontend and Docker Deployment
 
-Status: Future
+Status: Planned 9 Dec 2026, next to start (estimate about 2.5–3 weeks)
 
-- [ ] React application, chat interface, conversation sidebar and history.
-- [ ] Cluster selection, tool execution visibility, source references, resource visualization.
-- [ ] Knowledge document upload.
+- [x] Step 1: Restructure into `backend/` (7.15), done 9 Dec 2026: `git mv` (72 renames), `.gitignore` updated, `.env` moved, paths checked (`PROJECT_ROOT` → `backend/`, `check_kb.py` all ok, `compileall` ok). Developer verification pending (9.1).
+- [ ] Step 2: Scaffold `frontend/` (Vite, React, TypeScript, MUI, MUI X Charts); Vite proxy `/api` → `localhost:8000`; `.gitignore` adds `node_modules/`, `dist/`.
+- [ ] Step 3: Typed API client (chat, conversations, cluster endpoints) and shared error handling (503 → retryable message).
+- [ ] Step 4: App shell (MUI layout, navigation, light/dark theme) and Chat page (Markdown answers with Sources, loading state).
+- [ ] Step 5: Conversation sidebar (list, new, rename, clear, delete).
+- [ ] Step 6: Tool visibility ("Tools used" panel from `include_tools=true`).
+- [ ] Step 7: Dashboard page with MUI X Charts: cluster health summary, node CPU/memory usage, pod status breakdown, namespace usage, recent warning events, resource recommendations.
+- [ ] Step 8: Docker: `backend/Dockerfile`, `frontend/Dockerfile` (Node build → nginx) and `nginx.conf`, `.dockerignore` files, Compose services `backend` and `frontend` with health checks, volumes and ports (7.17); verify the full stack at `http://localhost:3000`.
+- [ ] Step 9: README, Section 10 commands, architecture status updated; Phase 7 closed.
 
 ## Phase 8: Production Readiness
 
@@ -741,7 +778,7 @@ Status: Future
 
 - [ ] Authentication, authorization, session ownership (owner field on `conversations`).
 - [ ] Test the PostgreSQL backend.
-- [ ] Docker packaging; extend `compose.yaml` with InfraMind and Postgres.
+- [ ] Postgres service in `compose.yaml` (Docker packaging of backend and frontend moved to Phase 7).
 - [ ] Kubernetes deployment manifests, ServiceAccount and RBAC (start from `knowledge-tools/inframind-readonly-rbac.yaml`).
 - [ ] Logging and monitoring.
 - [ ] Automated tests (move root test scripts into `tests/` with pytest).
@@ -752,33 +789,61 @@ Status: Future
 
 # 9. Immediate Next Task
 
-Section 9 of 8 Dec (commit, re-ingest, retrieval re-test, `services_tool` cluster check) and ingestion tests T3–T7 were completed by the developer on 9 Dec 2026. Phase 5 core work is closed.
+Phase 5 is closed (verified 9 Dec 2026). Next is Phase 7 (Section 8): frontend plus Docker deployment.
 
-## 9.1 Remaining Phase 5 housekeeping
+## 9.1 Phase 7 Step 1: verify the restructure (developer)
 
-1. ~~Update `README.md`~~: done 9 Dec 2026.
-2. Decide repository visibility versus `knowledge/environment/` (Section 12, item 2): make the repository private, or `git rm -r --cached knowledge/environment` and add it to `.gitignore`.
+Done by Claude on 9 Dec 2026: backend files moved to `backend/` with `git mv`; `.gitignore` adds `node_modules/`, `dist/`, `*.local`; `backend/.env` moved; README, Sections 5 and 10 updated. Checked without dependencies: `compileall` ok, `PROJECT_ROOT` resolves to `backend/`, `check_kb.py knowledge` all ok. Not checked: running the app (no venv or services on that machine).
 
-## 9.2 Next feature: controlled cluster actions (proposed 9 Dec 2026, not started)
+To do on the development machine:
 
-The developer wants the agent to perform actions on request: update a workload's image tag, restart a deployment, delete a pod. This changes decision 7.2 (read-only) and needs its own design before code. Proposed design (discussed, not yet agreed):
+1. Move `inframind.sqlite` (and any `-wal`/`-shm` files) into `backend/` if it exists at the root; move `.env` if not already there.
+2. Delete the old root `venv`, create `backend/venv`, install `requirements.txt` (Section 10).
+3. From `backend/`: start uvicorn; `python -m app.rag.ingest` must report 17 unchanged; `python test_retrieval.py` must be 10/10; one chat request must continue an existing session (proves the SQLite file was found).
+4. Commit the move.
 
-- Separate action tools (`set_image`, `restart_deployment`, `delete_pod`), registered only when `ACTIONS_ENABLED=true`.
-- Validation plus a server-side dry run before anything is proposed; protected namespaces always blocked; optional namespace allowlist.
-- Human approval for every action: the tool pauses the graph with LangGraph `interrupt()`; the chat API returns `confirmation_required`; a new endpoint (`POST /api/v1/chat/confirm`) resumes or cancels.
-- Audit table `action_audit` via `DATABASE_URL`.
-- RBAC phase 1: one service account with an `inframind-operator` role (patch deployments, delete pods). Later: user login plus Kubernetes impersonation so cluster RBAC decides per user.
+Next: Phase 7 Step 2 (scaffold `frontend/`).
 
-Open questions for the developer: does "update service tag" mean the container image tag on a Deployment; is approval required for every action; should scaling be included in phase 1.
+Open question: who writes the Phase 7 code (the developer step by step as before, or Claude).
+
+## 9.2 Open decisions
+
+- Repository visibility versus `knowledge/environment/` (Section 12, item 2).
+
+## 9.3 Later List (after Phase 7)
+
+| Item | Notes |
+|---|---|
+| Controlled cluster actions | Set image tag, restart deployment, delete pod. Proposed design: separate action tools behind `ACTIONS_ENABLED`; validation and server-side dry run; human approval for every action through LangGraph `interrupt()` and `POST /api/v1/chat/confirm`; `action_audit` table; `inframind-operator` RBAC role. Changes decision 7.2. Open questions: "service tag" = container image tag on a Deployment?; approval always required?; include scaling? About 1–1.5 weeks. The frontend will need an approve/reject dialog. |
+| Per-user permissions for actions | User login, then Kubernetes impersonation so cluster RBAC decides per user. Needs Phase 8 authentication. |
+| Streaming chat responses | `/api/v1/chat` waits for the full answer (10–30 s). Server-sent events would show progress. |
+| Phase 6: multi-cluster | Cluster registry, `cluster` parameter on tools, cluster selector in the UI, EKS/AKS/GKE tests. |
+| Phase 8: production readiness | Authentication, Postgres test, Kubernetes manifests, logging and monitoring, pytest, CI. |
+| Knowledge upload API | `POST /api/v1/knowledge/documents` (7.12), plus an upload page. |
+| REST error codes | Use `classify_tool_error` in `main.py` (Section 12, item 12). |
+| `pyyaml` in requirements | `app/rag/documents.py` imports `yaml`; it is only installed today as a dependency of another package. |
+| RAG result diversity | Group by `source` or MMR if answers feel narrow. |
 
 ---
 
 # 10. Known Environment and Commands
 
+Since Phase 7 Step 1 (9 Dec 2026) the backend lives in `backend/`. Run all Python commands below from `backend/` with `backend/venv` active. Run `docker compose` commands from the repository root.
+
 ## Activate Virtual Environment
 
 ```bash
+cd backend
 source venv/bin/activate
+```
+
+New machine or after the move (a moved venv breaks because it stores absolute paths):
+
+```bash
+cd backend
+python3 -m venv venv
+source venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
 ## Start Services
@@ -788,7 +853,7 @@ minikube start
 ```
 
 ```bash
-docker compose up -d
+docker compose up -d        # from the repository root
 ```
 
 ```bash
@@ -855,7 +920,7 @@ python knowledge-tools/check_kb.py knowledge
 
 ## Configuration
 
-New machine:
+New machine (in `backend/`):
 
 ```bash
 cp .env.example .env
@@ -883,7 +948,7 @@ Inspect SQLite tables (the sqlite3 CLI is not installed):
 python -c "import sqlite3; c=sqlite3.connect('inframind.sqlite'); print([r[0] for r in c.execute(\"SELECT name FROM sqlite_master WHERE type='table'\")])"
 ```
 
-Never commit `.env` or expose API keys.
+Never commit `.env` or expose API keys. The default SQLite file is `backend/inframind.sqlite`.
 
 ---
 
@@ -952,7 +1017,8 @@ Never commit `.env` or expose API keys.
 | Ingestion | Completed; T1–T7 passed |
 | Retriever | Completed (10/10) |
 | RAG + agent integration | Core completed |
-| React frontend | Pending |
+| React frontend (MUI, MUI X Charts) | Planned, Phase 7 next |
+| Docker deployment (backend, frontend, Qdrant) | Planned, Phase 7 Step 8 |
 | Multi-cluster support | Future |
 | Production deployment | Future |
 
@@ -1012,15 +1078,16 @@ Completed (developer runs, results reported in session):
 - `services_tool` verified against a cluster; the tool-errors question cites `architecture/inframind-tools-and-errors.md` and states HTTP 503.
 - Ingestion tests T3–T7 passed (idempotent run, payload fields, changed file, deleted file, model mismatch).
 - Architecture document status tables updated; README rewritten; this document updated.
+- Phase order changed: Phase 7 next, with repository split and Docker deployment (7.14–7.17); remaining work moved to the Later list (9.3); architecture document Sections 4, 5.9, 6.1, 10.2 updated.
 
 Not done:
 
 - Repository visibility decision (9.1).
-- Controlled cluster actions: design discussed, open questions in 9.2.
+- Controlled cluster actions: moved to the Later list (9.3).
 
 ### Next Action
 
-Section 9.1, then the design for 9.2.
+Verify the restructure (9.1), then Phase 7 Step 2.
 
 ---
 
@@ -1052,7 +1119,9 @@ Section 9.1, then the design for 9.2.
 | 9 Dec 2026 | Re-ingest, retrieval re-test (10/10), `services_tool` cluster check, ingestion T3–T7 | Completed (developer) |
 | 9 Dec 2026 | Architecture document status tables updated (Sections 4, 5.6, 5.7, 17) | Completed |
 | 9 Dec 2026 | README rewritten for current state | Completed |
-| 9 Dec 2026 | Controlled cluster actions proposed (9.2) | Design pending |
+| 9 Dec 2026 | Controlled cluster actions proposed | Moved to Later list (9.3) |
+| 9 Dec 2026 | Phase 7 planned: backend/frontend split, React + MUI + MUI X Charts, Docker Compose deployment | Planned |
+| 9 Dec 2026 | Phase 7 Step 1: backend moved into `backend/` | Done; developer verification pending |
 
 Add a new entry whenever a meaningful development milestone is completed.
 

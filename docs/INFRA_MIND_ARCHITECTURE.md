@@ -140,7 +140,7 @@ InfraMind AI consists of the following logical layers:
 flowchart TB
     U[User / Developer / DevOps Engineer]
 
-    UI[Future React UI]
+    UI[React UI - MUI]
     API[FastAPI Backend]
 
     subgraph AGENT["Agent Orchestration"]
@@ -226,9 +226,12 @@ The diagram represents the intended logical architecture. Some components are im
 | Conversation Persistence | SQLite | LangGraph checkpoints | Implemented |
 | Vector Database | Qdrant | Semantic document retrieval | Implemented |
 | Embeddings | Configurable embedding model (Gemini `gemini-embedding-001`, 768 dims) | Vector generation | Implemented |
-| Frontend | React | Chat interface | Planned |
-| Containerization | Docker | Application packaging | Planned |
-| Deployment | Kubernetes | Application deployment | Planned |
+| Frontend | React, TypeScript, Vite | Chat interface and dashboard | In progress (Phase 7) |
+| UI Components | MUI (Material UI) | Layout, navigation, forms, tables | In progress (Phase 7) |
+| Charts | MUI X Charts | Dashboard visualizations | In progress (Phase 7) |
+| Web Server / Reverse Proxy | nginx | Serves the built frontend, proxies `/api` to the backend | In progress (Phase 7) |
+| Containerization | Docker, Docker Compose | Backend, frontend and Qdrant containers on one network | In progress (Phase 7) |
+| Deployment | Kubernetes | Application deployment | Planned (Phase 8) |
 
 The technology stack should remain modular. New providers and infrastructure integrations should not require changes to unrelated application layers.
 
@@ -682,55 +685,69 @@ Do not assume LangGraph checkpoint records alone provide a complete conversation
 
 ---
 
+## 5.9 Frontend Layer
+
+Status: In progress (Phase 7, decided 9 Dec 2026)
+
+Technology: React with TypeScript, built with Vite. MUI for components and MUI X Charts for the dashboard.
+
+Responsibilities:
+
+- Chat interface: messages rendered as Markdown (including the `Sources` list), loading and error states (HTTP 503 from the LLM provider is shown as a retryable message).
+- Conversation sidebar backed by the Conversation Management API (list, create, rename, clear, delete).
+- Tool visibility: which tools the agent called for an answer, from `GET /conversations/{id}/messages?include_tools=true`.
+- Cluster dashboard built only from existing read-only REST endpoints (cluster health, nodes, pods, events, metrics, recommendations).
+
+Rules:
+
+- The frontend talks only to the backend API under `/api/v1`. It never talks to Kubernetes, Qdrant or the LLM directly and holds no secrets.
+- The API base path is relative (`/api`), so the same build works behind any host or port:
+  - development: the Vite dev server proxies `/api` to `http://localhost:8000`;
+  - containers: nginx in the frontend container proxies `/api` to the backend container.
+- Because of the proxy, the backend needs no CORS configuration.
+- All API calls go through one typed API client module, so endpoint changes are made in one place.
+
+---
+
 # 6. Directory Structure
 
-## 6.1 Current Known Structure
+## 6.1 Repository Layout (decided 9 Dec 2026)
 
-The following represents the project structure from the latest reported implementation:
+The repository is split into a backend and a frontend, each with its own dependencies and Dockerfile. Shared files (documentation, Compose file, README) stay at the root.
 
 ```text
 infraMind-ai/
-│
-├── app/
-│   ├── main.py
-│   │
-│   ├── api/
-│   │   └── chat.py
-│   │
-│   ├── agents/
-│   │   ├── graph.py
-│   │   └── state.py
-│   │
-│   ├── llm/
-│   │   ├── config.py
-│   │   ├── factory.py
-│   │   └── provider.py
-│   │
-│   └── tools/
-│       └── kubernetes/
-│           ├── ai_tools.py
-│           ├── connection.py
-│           ├── cluster.py
-│           ├── nodes.py
-│           ├── namespaces.py
-│           ├── pods.py
-│           ├── deployments.py
-│           ├── events.py
-│           ├── services.py
-│           └── metrics.py
-│
-├── requirements.txt
+├── backend/
+│   ├── app/                     FastAPI application (api, agents, llm, tools, rag, persistence)
+│   ├── knowledge/               Knowledge base (Markdown, source of truth for Qdrant)
+│   ├── knowledge-tools/         RBAC, kubeconfig and snapshot helpers, check_kb.py
+│   ├── test_*.py                Standalone test scripts (pytest migration in Phase 8)
+│   ├── requirements.txt
+│   ├── .env.example             Configuration template (.env is local only)
+│   ├── Dockerfile
+│   └── .dockerignore
+├── frontend/
+│   ├── src/                     React application (api client, pages, components)
+│   ├── nginx.conf               Static files + /api reverse proxy (container only)
+│   ├── package.json
+│   ├── vite.config.ts           Dev server proxy /api -> localhost:8000
+│   ├── Dockerfile
+│   └── .dockerignore
+├── docs/
+├── compose.yaml                 qdrant, backend, frontend
 ├── README.md
-├── test_connection.py
-├── test_metrics.py
-└── test_node_metrics.py
+└── .gitignore
 ```
 
-This is the known implementation snapshot. Verify it against the actual repository before treating it as an exhaustive file listing.
+Notes:
+
+- The backend resolves its project root from its own file location, so `knowledge/` and the default SQLite file live in `backend/` with no code changes.
+- All backend commands (uvicorn, ingestion, tests) run from `backend/`.
+- The Python virtual environment lives in `backend/venv` and is never moved (it stores absolute paths); recreate it instead.
 
 ## 6.2 Proposed Long-Term Structure
 
-The following is a proposed logical organization for future development.
+The following is a proposed logical organization for future development of the backend. Since the 9 Dec 2026 split it applies inside `backend/` (with `docs/` and deployment files at the repository root).
 
 It is not a claim that all these modules currently exist.
 
@@ -1023,20 +1040,43 @@ Developer Machine
     └── Minikube / Kind
 ```
 
-## 10.2 Docker Deployment
+## 10.2 Docker Deployment (decided 9 Dec 2026)
+
+All services run with Docker Compose on one private network. Only the frontend is published to users.
 
 ```text
-Docker Host
-    |
-    └── InfraMind AI Container
-            |
-            ├── FastAPI
-            ├── LangGraph
-            ├── LLM Provider
-            └── Kubernetes API Connection
+Browser
+   │  http://<host>:3000
+   ▼
+frontend container (nginx, port 8080)
+   ├── /          built React app (static files, SPA fallback to index.html)
+   └── /api/      reverse proxy ─► backend:8000
+                                     │
+                     backend container (FastAPI / uvicorn, port 8000)
+                       ├── qdrant:6333        knowledge retrieval
+                       ├── LLM provider API   (internet, API key from env)
+                       ├── Kubernetes API     (mounted read-only kubeconfig, or in-cluster)
+                       └── /data volume       SQLite checkpoints and metadata
+                                     │
+                     qdrant container (port 6333, volume inframind-qdrant-data)
 ```
 
-The container must receive Kubernetes credentials and configuration securely.
+| Service | Image | Container port | Host port | Data |
+|---|---|---|---|---|
+| frontend | multi-stage: Node (build) → nginx (unprivileged) | 8080 | 3000 (configurable) | none |
+| backend | `python:3.12-slim`, non-root user | 8000 | `127.0.0.1:8000` (optional, for Swagger) | volume `/data` |
+| qdrant | `qdrant/qdrant:v1.15.4` | 6333, 6334 | `127.0.0.1` only | volume `inframind-qdrant-data` |
+
+Design rules:
+
+- Containers find each other by service name (`http://backend:8000`, `http://qdrant:6333`). Compose sets `QDRANT_URL=http://qdrant:6333` for the backend; everything else comes from `backend/.env` (`env_file`), so secrets never enter images.
+- The backend runs uvicorn without `--reload` and with one worker (SQLite and the in-process checkpointer are single-instance; more workers require PostgreSQL).
+- `DATABASE_URL` points at the `/data` volume so conversations survive container rebuilds. PostgreSQL remains a configuration change.
+- Kubernetes access from the backend container: mount a kubeconfig read-only and set `KUBERNETES_CONNECTION_MODE=kubeconfig`. The kubeconfig must be self-contained (embedded certificates or token, a server address reachable from the container). `knowledge-tools/make-readonly-kubeconfig.sh` produces such a file with the read-only role. A Minikube kubeconfig that points at `127.0.0.1` or at files under `~/.minikube` does not work unchanged inside a container.
+- nginx proxy read timeout is raised (at least 120 s) because `/api/v1/chat` waits for the full agent answer.
+- Health checks: backend `GET /api/v1/health`; the frontend starts after the backend is healthy; the backend starts after Qdrant.
+- Knowledge ingestion runs as a one-off command in the backend container: `docker compose run --rm backend python -m app.rag.ingest`. The knowledge base is copied into the image; rebuild the image after changing documents.
+- Local development keeps the non-container workflow (uvicorn `--reload`, Vite dev server, only `qdrant` started from Compose).
 
 ## 10.3 Kubernetes Deployment
 
@@ -1178,7 +1218,7 @@ Potential future capabilities:
 5. Intelligent anomaly detection.
 6. Kubernetes troubleshooting workflows.
 7. Resource optimization recommendations.
-8. React-based chat interface.
+8. React-based chat interface (in progress, Phase 7).
 9. User authentication and role-based access.
 10. Controlled remediation workflows.
 11. Audit logs for operational actions.
@@ -1251,7 +1291,8 @@ Daily implementation progress belongs in:
 | Embedding integration (provider-independent factory) | Implemented |
 | Qdrant integration (Docker Compose) | Implemented |
 | PostgreSQL persistence | Implemented, untested |
-| React UI | Planned |
+| React UI (MUI, MUI X Charts) | In progress (Phase 7) |
+| Docker Compose deployment (frontend, backend, Qdrant) | In progress (Phase 7) |
 | Multi-cluster support | Future |
 | Controlled remediation | Future |
 
