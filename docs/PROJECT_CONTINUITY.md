@@ -894,6 +894,47 @@ python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
 Swagger: `http://127.0.0.1:8000/docs`. Qdrant dashboard: `http://localhost:6333/dashboard`.
 
+## Frontend (development)
+
+Requires Node.js 22 (`node -v`). Run from `frontend/`.
+
+First time on a machine (or after `package.json` changes):
+
+```bash
+cd frontend
+npm install
+```
+
+`package-lock.json` resolves packages from the private npm registry configured on the development machine. On another machine `npm install` works only if that machine's `~/.npmrc` has the same registry access (Section 12, item 17).
+
+Start the dev server:
+
+```bash
+npm run dev
+```
+
+- Same machine: http://localhost:5173
+- From another computer: http://<machine-ip>:5173 (the dev server listens on all interfaces; port 5173 must be open in the firewall).
+- `/api` is forwarded to the backend at `http://localhost:8000`. If the backend runs elsewhere:
+
+```bash
+INFRAMIND_API_URL=http://<backend-ip>:8000 npm run dev
+```
+
+- The backend is not needed while the dashboard shows sample data (Phase 7 Step 2); from Step 3 start it first (Start Services above).
+
+Other scripts:
+
+| Task | Command |
+|---|---|
+| Production build (`dist/`) | `npm run build` |
+| Serve the build locally (port 4173) | `npm run preview` |
+| Type check | `npm run typecheck` |
+| Lint | `npm run lint` |
+| Format / check formatting | `npm run format` / `npm run format:check` |
+
+`node_modules/` and `dist/` are git-ignored. Stop the dev server with Ctrl+C.
+
 ## Qdrant (Docker Compose)
 
 | Task | Command |

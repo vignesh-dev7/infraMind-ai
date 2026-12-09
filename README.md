@@ -147,7 +147,15 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5173`. The dev server forwards `/api` to the backend at `http://localhost:8000` (override with `INFRAMIND_API_URL`). Other scripts: `npm run build`, `npm run lint`, `npm run typecheck`, `npm run format`.
+Open `http://localhost:5173`, or `http://<machine-ip>:5173` from another computer (port 5173 must be reachable). The dev server forwards `/api` to the backend at `http://localhost:8000`; if the backend runs elsewhere:
+
+```bash
+INFRAMIND_API_URL=http://<backend-ip>:8000 npm run dev
+```
+
+Other scripts: `npm run build`, `npm run preview`, `npm run lint`, `npm run typecheck`, `npm run format`.
+
+Note: `package-lock.json` currently resolves packages from a private npm registry, so `npm install` needs the same registry access in `~/.npmrc` (see Known Issue 17 in `docs/PROJECT_CONTINUITY.md`).
 
 ## 7. Using the Chat API
 
