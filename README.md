@@ -210,6 +210,10 @@ KUBECONFIG=dev.kubeconfig:prod.kubeconfig kubectl config view --flatten --raw > 
 
 The knowledge base is shared by all clusters, so notes in `knowledge/environment/` describe only the cluster they were written for. Conversations are not tied to a cluster.
 
+### Deployment, monitoring and upload
+
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) covers PostgreSQL, Kubernetes, health checks, metrics and runbook upload.
+
 ## 7. Using the Chat API
 
 ```bash
@@ -245,6 +249,9 @@ The response contains a `session_id`. Send it with the next message to continue 
 | GET | `/api/v1/health/pods?namespace=` | Pod resource health |
 | GET | `/api/v1/health/resources?namespace=` | Pod resource configuration analysis |
 | GET | `/api/v1/recommendations/resources?namespace=` | Resource recommendations |
+| GET | `/api/v1/ready` | Readiness with database, Qdrant and cluster checks |
+| GET | `/metrics` | Prometheus metrics (backend only) |
+| GET, POST | `/api/v1/knowledge/documents` | List documents; upload one (off by default) |
 | GET | `/api/v1/clusters` | Configured clusters and the default |
 | POST | `/api/v1/chat` | AI chat |
 | POST | `/api/v1/chat/stream` | AI chat as server-sent events: `session`, `tool_start`, `tool_end`, `token`, then `done` or `error` |
@@ -318,7 +325,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs the offline tests, the frontend
 - [ ] Controlled cluster actions with approval (design in progress)
 - [ ] Phase 6: Multi-cluster and provider support (cluster selection done; EKS, AKS, GKE and on-premises not yet tested)
 - [x] Phase 7: React frontend and Docker deployment (browser review still to be completed)
-- [ ] Phase 8: Production readiness (auth, Kubernetes manifests, monitoring; pytest and CI done)
+- [ ] Phase 8: Production readiness (auth, pytest, CI, PostgreSQL, Kubernetes files and monitoring done; login will use the host product)
 
 ## 13. Security
 

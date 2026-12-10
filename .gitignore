@@ -17,4 +17,5 @@ dist/
 *.local
 # Kubeconfigs (credentials)
 *.kubeconfig
+backend/knowledge-uploads/
 deploy/kubeconfig

@@ -49,8 +49,8 @@ export function useDashboardData(namespace: string, refreshSeconds: number) {
       ...common,
     }),
     namespaceMetrics: useQuery({
-      queryKey: dashboardKeys.query(cluster, 'namespace-metrics'),
-      queryFn: ({ signal }) => clusterApi.namespaceMetrics(cluster, signal),
+      queryKey: dashboardKeys.query(cluster, 'namespace-metrics', namespace),
+      queryFn: ({ signal }) => clusterApi.namespaceMetrics(cluster, ns, signal),
       ...common,
     }),
     recommendations: useQuery({

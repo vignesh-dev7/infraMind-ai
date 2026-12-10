@@ -122,6 +122,15 @@ export interface RecommendationList {
   recommendations: ResourceRecommendation[];
 }
 
+// ---- Knowledge base -------------------------------------------------------
+
+export type DocType = 'runbook' | 'environment' | 'architecture';
+
+export interface KnowledgeList {
+  upload_enabled: boolean;
+  documents: { source: string; title: string; uploaded: boolean }[];
+}
+
 // ---- Chat and conversations ----------------------------------------------
 
 export interface ChatResponse {

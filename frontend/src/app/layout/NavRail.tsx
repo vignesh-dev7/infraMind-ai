@@ -1,6 +1,7 @@
 import ForumOutlined from '@mui/icons-material/ForumOutlined';
 import KeyboardDoubleArrowLeft from '@mui/icons-material/KeyboardDoubleArrowLeft';
 import KeyboardDoubleArrowRight from '@mui/icons-material/KeyboardDoubleArrowRight';
+import MenuBookOutlined from '@mui/icons-material/MenuBookOutlined';
 import SpaceDashboardOutlined from '@mui/icons-material/SpaceDashboardOutlined';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
@@ -30,7 +31,10 @@ const sections: { label: string; items: NavItem[] }[] = [
   },
   {
     label: 'Assist',
-    items: [{ label: 'Conversations', to: paths.chat, icon: <ForumOutlined /> }],
+    items: [
+      { label: 'Conversations', to: paths.chat, icon: <ForumOutlined /> },
+      { label: 'Knowledge', to: paths.knowledge, icon: <MenuBookOutlined /> },
+    ],
   },
 ];
 

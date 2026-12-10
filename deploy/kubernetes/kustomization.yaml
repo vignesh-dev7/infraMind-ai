@@ -1,0 +1,16 @@
+# kubectl apply -k deploy/kubernetes     (see docs/DEPLOYMENT.md)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: inframind
+resources:
+  - namespace.yaml
+  - rbac.yaml
+  - qdrant.yaml
+  - backend.yaml
+  - frontend.yaml
+images:
+  # Change these to your registry and tag.
+  - name: inframind-backend
+    newTag: latest
+  - name: inframind-frontend
+    newTag: latest

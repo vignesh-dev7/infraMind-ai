@@ -163,12 +163,12 @@ def get_pod_metrics(namespace=None):
     }
 
 
-def get_namespace_metrics():
+def get_namespace_metrics(namespace=None):
     """
     Aggregate pod CPU and memory usage by namespace.
     """
 
-    pod_metrics = get_pod_metrics()
+    pod_metrics = get_pod_metrics(namespace)
 
     namespaces = {}
 

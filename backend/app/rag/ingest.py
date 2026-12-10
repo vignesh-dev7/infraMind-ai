@@ -63,6 +63,12 @@ def print_dry_run(chunks_by_source: dict) -> None:
 
 def ingest(dry_run: bool = False, rebuild: bool = False) -> None:
     documents = load_documents(RAGConfig.KNOWLEDGE_DIR)
+    if RAGConfig.UPLOAD_DIR.is_dir():
+        # Shipped documents win over an upload with the same path.
+        shipped = {doc.source for doc in documents}
+        documents += [
+            doc for doc in load_documents(RAGConfig.UPLOAD_DIR) if doc.source not in shipped
+        ]
     chunks_by_source = {
         doc.source: chunk_document(doc, RAGConfig.CHUNK_SIZE, RAGConfig.CHUNK_OVERLAP)
         for doc in documents

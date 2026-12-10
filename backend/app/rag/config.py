@@ -35,6 +35,10 @@ class RAGConfig:
     CHUNK_SIZE = int(os.getenv("RAG_CHUNK_SIZE", "1000"))
     CHUNK_OVERLAP = int(os.getenv("RAG_CHUNK_OVERLAP", "150"))
 
+    # Uploaded documents, kept apart from the shipped ones.
+    UPLOAD_DIR = Path(os.getenv("KNOWLEDGE_UPLOAD_DIR") or PROJECT_ROOT / "knowledge-uploads")
+    UPLOAD_ENABLED = os.getenv("KNOWLEDGE_UPLOAD_ENABLED", "false").lower() == "true"
+
     # Retrieval (used from Step 5)
     TOP_K = int(os.getenv("RAG_TOP_K", "4"))
     MIN_SCORE = float(os.getenv("RAG_MIN_SCORE", "0.60"))

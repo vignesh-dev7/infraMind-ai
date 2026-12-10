@@ -4,6 +4,7 @@ import os
 import tempfile
 
 _tmp = tempfile.mkdtemp(prefix="inframind-tests-")
-os.environ["DATABASE_URL"] = f"sqlite:///{_tmp}/test.sqlite"
+# TEST_DATABASE_URL runs the same tests against PostgreSQL. Use a throwaway database.
+os.environ["DATABASE_URL"] = os.getenv("TEST_DATABASE_URL") or f"sqlite:///{_tmp}/test.sqlite"
 os.environ["LLM_PROVIDER"] = "gemini"
 os.environ["GEMINI_API_KEY"] = "test-key-not-used"

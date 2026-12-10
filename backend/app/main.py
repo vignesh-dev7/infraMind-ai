@@ -1,5 +1,6 @@
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from app.tools.kubernetes.cluster import get_cluster_health
 from app.tools.kubernetes.nodes import get_nodes
@@ -25,10 +26,16 @@ from app.tools.kubernetes.metrics import (
 )
 from app.api.chat import router as chat_router
 from app.api.conversations import router as conversations_router
+from app.api.knowledge import router as knowledge_router
+from app.observability import RequestMetrics, setup_logging
+from app.persistence.conversation_store import conversation_store
+from app.rag.config import RAGConfig
+from app.rag.vector_store import get_qdrant_client
 
 
 import logging
 
+setup_logging()
 logger = logging.getLogger(__name__)
 
 # HTTP status for each error category; anything else is 503.
@@ -76,6 +83,9 @@ app = FastAPI(
     version="0.1.0",
 )
 
+app.add_middleware(RequestMetrics)
+app.include_router(knowledge_router, prefix="/api/v1", tags=["Knowledge"])
+
 app.include_router(
     chat_router,
     prefix="/api/v1",
@@ -103,6 +113,39 @@ async def application_health():
         "status": "healthy",
         "service": "inframind-backend",
     }
+
+
+@app.get("/api/v1/ready")
+def readiness(response: Response):
+    """
+    Ready means the database answers. Qdrant and the cluster are reported
+    too, but without them InfraMind still serves what it can.
+    """
+
+    def check(call) -> str:
+        try:
+            call()
+            return "ok"
+        except Exception:
+            logger.warning("Readiness check failed", exc_info=True)
+            return "unavailable"
+
+    checks = {
+        "database": check(conversation_store.count),
+        "qdrant": check(
+            lambda: get_qdrant_client().get_collection(RAGConfig.QDRANT_COLLECTION)
+        ),
+        "cluster": check(get_cluster_health),
+    }
+    if checks["database"] != "ok":
+        response.status_code = 503
+    status = "ready" if all(v == "ok" for v in checks.values()) else "degraded"
+    return {"status": status if checks["database"] == "ok" else "not_ready", "checks": checks}
+
+
+@app.get("/metrics", include_in_schema=False)
+def metrics():
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.get("/api/v1/clusters")
@@ -201,9 +244,9 @@ def pod_metrics(namespace: str = None):
         raise api_error(exc, "Unable to retrieve pod metrics")
 
 @app.get("/api/v1/metrics/namespaces")
-def namespace_metrics():
+def namespace_metrics(namespace: str = None):
     try:
-        return get_namespace_metrics()
+        return get_namespace_metrics(namespace)
     except Exception as exc:
         raise api_error(exc, "Unable to retrieve namespace metrics")
 

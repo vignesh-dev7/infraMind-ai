@@ -5,6 +5,8 @@ import type {
   Conversation,
   ConversationList,
   ConversationMessages,
+  DocType,
+  KnowledgeList,
   EventList,
   NamespaceList,
   NamespaceMetrics,
@@ -31,10 +33,22 @@ export const clusterApi = {
     apiGet<EventList>('/events', { cluster, namespace, event_type: 'Warning' }, signal),
   nodeMetrics: (cluster: Cluster, signal?: AbortSignal) =>
     apiGet<NodeMetrics>('/metrics/nodes', { cluster }, signal),
-  namespaceMetrics: (cluster: Cluster, signal?: AbortSignal) =>
-    apiGet<NamespaceMetrics>('/metrics/namespaces', { cluster }, signal),
+  namespaceMetrics: (cluster: Cluster, namespace: Ns, signal?: AbortSignal) =>
+    apiGet<NamespaceMetrics>('/metrics/namespaces', { cluster, namespace }, signal),
   recommendations: (cluster: Cluster, namespace: Ns, signal?: AbortSignal) =>
     apiGet<RecommendationList>('/recommendations/resources', { cluster, namespace }, signal),
+};
+
+// ---- Knowledge base -------------------------------------------------------
+
+export const knowledgeApi = {
+  list: (signal?: AbortSignal) => apiGet<KnowledgeList>('/knowledge/documents', undefined, signal),
+  upload: (body: { filename: string; doc_type: DocType; content: string }) =>
+    apiRequest<{ source: string; title: string }>('/knowledge/documents', {
+      method: 'POST',
+      body,
+      timeoutMs: 120_000, // indexing calls the embedding API
+    }),
 };
 
 // ---- Conversations (chat itself is in chatStream.ts) -----------------------

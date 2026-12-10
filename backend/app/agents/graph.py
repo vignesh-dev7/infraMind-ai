@@ -1,11 +1,13 @@
 
 from app.persistence.checkpoint import checkpointer
+from langchain_core.messages import ToolMessage
 from langgraph.graph import StateGraph, START, END
 from langgraph.prebuilt import ToolNode, tools_condition
 
 from app.agents.state import AgentState
 from app.llm.factory import get_llm
 from app.llm.errors import LLMProviderError
+from app.observability import LLM_ERRORS, TOOL_CALLS
 from app.tools.kubernetes.ai_tools import KUBERNETES_TOOLS
 from app.tools.kubernetes.errors import handle_tool_error
 from app.tools.kubernetes.connection import active_cluster, list_clusters
@@ -106,10 +108,21 @@ def cluster_note() -> str:
     )
 
 
+def count_tool_results(messages) -> None:
+    """Count the results of the tool calls just made."""
+    for message in reversed(messages):
+        if not isinstance(message, ToolMessage):
+            return
+        failed = '"error": true' in str(message.content)
+        TOOL_CALLS.labels(message.name, "failed" if failed else "ok").inc()
+
+
 def process_query(state: AgentState):
     """
     Process the user's Kubernetes question using Gemini.
     """
+
+    count_tool_results(state["messages"])
 
     messages = [
         ("system", SYSTEM_PROMPT + cluster_note()),
@@ -119,6 +132,7 @@ def process_query(state: AgentState):
     try:
         response = llm.invoke(messages)
     except Exception as exc:
+        LLM_ERRORS.inc()
         raise LLMProviderError(
             f"LLM provider call failed: {type(exc).__name__}"
         ) from exc

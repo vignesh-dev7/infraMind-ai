@@ -1,6 +1,7 @@
 export const paths = {
   dashboard: '/dashboard',
   chat: '/chat',
+  knowledge: '/knowledge',
   chatSession: (sessionId: string) => `/chat/${encodeURIComponent(sessionId)}`,
 } as const;
 

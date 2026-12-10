@@ -14,3 +14,7 @@ httpx
 sqlalchemy>=2.0
 qdrant-client>=1.15,<1.16
 pyyaml
+langgraph-checkpoint-postgres
+psycopg[binary]
+psycopg-pool
+prometheus-client

@@ -33,7 +33,9 @@ services:
     env_file: backend/.env
     environment:
       QDRANT_URL: http://qdrant:6333
-      DATABASE_URL: sqlite:////data/inframind.sqlite
+      KNOWLEDGE_UPLOAD_DIR: /data/knowledge-uploads
+      # SQLite by default. For PostgreSQL see README "PostgreSQL".
+      DATABASE_URL: ${COMPOSE_DATABASE_URL:-sqlite:////data/inframind.sqlite}
       KUBERNETES_CONNECTION_MODE: kubeconfig
       KUBECONFIG: /app/kubeconfig
     volumes:
@@ -45,7 +47,25 @@ services:
         bind:
           create_host_path: false   # fail clearly if the file is missing
     depends_on:
-      - qdrant
+      qdrant:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+        required: false   # only when the postgres profile is on
+
+  postgres:
+    profiles: [postgres]
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: inframind
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 5s
+      retries: 10
 
   frontend:
     profiles: [app]
@@ -61,6 +81,8 @@ services:
 volumes:
   backend-data:
     name: inframind-backend-data
+  postgres-data:
+    name: inframind-postgres-data
   qdrant-data:
     # Fixed name so the data survives `docker compose down`
     # and is easy to find with `docker volume ls`.

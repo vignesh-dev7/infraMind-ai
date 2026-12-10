@@ -561,6 +561,17 @@ Status: Done 10 Dec 2026. Written by Claude.
 - Multi-cluster: one kubeconfig context per cluster, chosen per request with `?cluster=`; `KUBERNETES_CLUSTERS` limits the list. The choice is a context variable in `connection.py`, so tools take no cluster argument. Top-bar selector in the UI.
 - Checks: 26 pytest tests; typecheck, lint, build; against Minikube plus one unreachable context, the API and streamed chat used the selected cluster. Not checked: browser review, two real clusters, EKS/AKS/GKE.
 
+## 4.28 Production Readiness (without login)
+
+Status: Done 10 Dec 2026. Written by Claude.
+
+- PostgreSQL: packages in `requirements.txt`, Compose profile `postgres`, tests run against it (`TEST_DATABASE_URL`).
+- `app/observability.py`: request log, `GET /metrics`; `GET /api/v1/ready`.
+- Namespace filter on namespace metrics.
+- Runbook upload API and Knowledge page, off unless `KNOWLEDGE_UPLOAD_ENABLED=true`.
+- `deploy/kubernetes/` (kustomize) and `docs/DEPLOYMENT.md`. Validated with a client dry run only; never applied to a cluster.
+- Decision: no InfraMind login for now. The host product has role-based login; connect it at real deployment (verify its identity, store conversation owners, map roles). Cluster actions wait for that.
+
 ---
 
 # 5. Current Repository Structure
@@ -867,12 +878,12 @@ Step order revised 9 Dec 2026 after adding the floating assistant (7.18):
 Status: Future
 
 - [ ] Authentication, authorization, session ownership (owner field on `conversations`).
-- [ ] Test the PostgreSQL backend.
-- [ ] Postgres service in `compose.yaml` (Docker packaging of backend and frontend moved to Phase 7).
-- [ ] Kubernetes deployment manifests, ServiceAccount and RBAC (start from `knowledge-tools/inframind-readonly-rbac.yaml`).
-- [ ] Logging and monitoring.
+- [x] Test the PostgreSQL backend.
+- [x] Postgres service in `compose.yaml` (Docker packaging of backend and frontend moved to Phase 7).
+- [x] Kubernetes deployment manifests, ServiceAccount and RBAC (start from `knowledge-tools/inframind-readonly-rbac.yaml`).
+- [x] Logging and monitoring.
 - [x] Automated offline tests with pytest and CI (10 Dec 2026). Live-service scripts are still standalone.
-- [ ] Deployment documentation; update README.
+- [x] Deployment documentation; update README.
 - [ ] zMan integration evaluation.
 
 ---
@@ -893,10 +904,8 @@ Next phase: Phase 8 (authentication first, since chat history has no owner) or c
 |---|---|
 | Controlled cluster actions | Set image tag, restart deployment, delete pod. Proposed design: separate action tools behind `ACTIONS_ENABLED`; validation and server-side dry run; human approval for every action through LangGraph `interrupt()` and `POST /api/v1/chat/confirm`; `action_audit` table; `inframind-operator` RBAC role. Changes decision 7.2. Open questions: "service tag" = container image tag on a Deployment?; approval always required?; include scaling? About 1–1.5 weeks. The frontend will need an approve/reject dialog. |
 | Per-user permissions for actions | User login, then Kubernetes impersonation so cluster RBAC decides per user. Needs Phase 8 authentication. |
-| Namespace filter for namespace metrics | `/api/v1/metrics/namespaces` has no `namespace` parameter; the dashboard panel always shows all namespaces. |
 | Phase 6: multi-cluster | Cluster registry, `cluster` parameter on tools, cluster selector in the UI, EKS/AKS/GKE tests. |
 | Phase 8: production readiness | Authentication, Postgres test, Kubernetes manifests, logging and monitoring, pytest, CI. |
-| Knowledge upload API | `POST /api/v1/knowledge/documents` (7.12), plus an upload page. |
 | RAG result diversity | Group by `source` or MMR if answers feel narrow. |
 
 ---
@@ -1256,6 +1265,8 @@ Browser review of the dashboard and chat (9.1 item 1), then Step 9 (tools used) 
 | 9 Dec 2026 | Floating assistant drawer and dashboard "Ask" actions added to Phase 7 (7.18) | Decided |
 | 9 Dec 2026 | Phase 7 Step 2: frontend scaffold, theme, app shell, design preview | Done; committed `393b698` |
 | 10 Dec 2026 | pytest and CI, streaming chat, cluster selection (4.27) | Done; browser review pending |
+| 10 Dec 2026 | PostgreSQL, monitoring, upload, Kubernetes files (4.28) | Done; not deployed to a cluster |
+| 10 Dec 2026 | Login to come from the host product | Decided |
 | 9 Dec 2026 | Phase 7 Steps 3–4: typed API client, dashboard on live data | Done; browser review pending |
 | 9 Dec 2026 | Phase 7 Steps 5, 6, 8: chat and conversation management in drawer and `/chat` | Done; browser review pending |
 | 10 Dec 2026 | Drawer behaviour on `/chat`, "Tools used", REST error codes, Docker deployment (4.26) | Done; browser review pending |

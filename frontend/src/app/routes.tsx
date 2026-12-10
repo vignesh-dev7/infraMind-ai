@@ -35,6 +35,14 @@ export const router = createBrowserRouter([
         handle: { title: 'Conversations' } satisfies RouteHandle,
       },
       {
+        path: paths.knowledge,
+        lazy: () =>
+          import('@/features/knowledge/KnowledgePage').then((m) => ({
+            Component: m.KnowledgePage,
+          })),
+        handle: { title: 'Knowledge' } satisfies RouteHandle,
+      },
+      {
         path: '*',
         element: <NotFoundPage />,
         handle: { title: 'Not found' } satisfies RouteHandle,

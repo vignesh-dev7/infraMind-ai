@@ -1,5 +1,6 @@
 # Only app/, knowledge/ and requirements.txt are copied; keep secrets out of the context.
 venv
+knowledge-uploads
 **/__pycache__
 .env
 .env.*

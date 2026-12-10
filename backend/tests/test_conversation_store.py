@@ -1,3 +1,4 @@
+import os
 import time
 
 import pytest
@@ -11,7 +12,10 @@ from app.persistence.conversation_store import (
 
 @pytest.fixture
 def store(tmp_path):
-    store = ConversationStore(f"sqlite:///{tmp_path / 'store.sqlite'}")
+    url = os.getenv("TEST_DATABASE_URL") or f"sqlite:///{tmp_path / 'store.sqlite'}"
+    store = ConversationStore(url)
+    for conversation in store.list_conversations(limit=1000):
+        store.delete(conversation["session_id"])
     yield store
     store._engine.dispose()
 
