@@ -198,6 +198,18 @@ docker compose -f compose.yaml -f compose.minikube.yaml --profile app up -d --bu
 
 The web app is published on `127.0.0.1` only, because InfraMind has no login yet. `FRONTEND_BIND=0.0.0.0` exposes it to your network. `KUBECONFIG_FILE` selects a kubeconfig other than `deploy/kubeconfig`. Stop with `docker compose --profile app down` (data is kept).
 
+### Several clusters
+
+Each context in the kubeconfig is one cluster. When there is more than one, the top bar shows a cluster selector that applies to the dashboard and the chat. Every API endpoint accepts `?cluster=<context>`; without it the current context is used. Set `KUBERNETES_CLUSTERS=dev,prod` to offer only some contexts. In-cluster mode serves only its own cluster.
+
+For Docker, merge the read-only kubeconfigs into one file (run `make-readonly-kubeconfig.sh` once per cluster; context names must differ):
+
+```bash
+KUBECONFIG=dev.kubeconfig:prod.kubeconfig kubectl config view --flatten --raw > deploy/kubeconfig
+```
+
+The knowledge base is shared by all clusters, so notes in `knowledge/environment/` describe only the cluster they were written for. Conversations are not tied to a cluster.
+
 ## 7. Using the Chat API
 
 ```bash
@@ -233,7 +245,9 @@ The response contains a `session_id`. Send it with the next message to continue 
 | GET | `/api/v1/health/pods?namespace=` | Pod resource health |
 | GET | `/api/v1/health/resources?namespace=` | Pod resource configuration analysis |
 | GET | `/api/v1/recommendations/resources?namespace=` | Resource recommendations |
+| GET | `/api/v1/clusters` | Configured clusters and the default |
 | POST | `/api/v1/chat` | AI chat |
+| POST | `/api/v1/chat/stream` | AI chat as server-sent events: `session`, `tool_start`, `tool_end`, `token`, then `done` or `error` |
 | POST | `/api/v1/conversations` | Create a conversation |
 | GET | `/api/v1/conversations?limit=&offset=` | List conversations |
 | GET | `/api/v1/conversations/{id}` | Conversation metadata |
@@ -263,7 +277,7 @@ All settings live in `backend/.env` (see `backend/.env.example` for defaults).
 |---|---|
 | LLM | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, `GEMINI_API_KEY` |
 | Persistence | `DATABASE_URL` (empty = `backend/inframind.sqlite`), `DB_POOL_MAX_SIZE` |
-| Kubernetes | `KUBERNETES_CONNECTION_MODE` (`auto`, `kubeconfig`, `incluster`), `KUBERNETES_CONNECT_TIMEOUT`, `KUBERNETES_READ_TIMEOUT`, `KUBERNETES_MAX_RETRIES` |
+| Kubernetes | `KUBERNETES_CLUSTERS`, `KUBERNETES_CONNECTION_MODE` (`auto`, `kubeconfig`, `incluster`), `KUBERNETES_CONNECT_TIMEOUT`, `KUBERNETES_READ_TIMEOUT`, `KUBERNETES_MAX_RETRIES` |
 | Qdrant | `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_COLLECTION`, `QDRANT_TIMEOUT_SECONDS` |
 | Embeddings and RAG | `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, `KNOWLEDGE_DIR`, `RAG_CHUNK_SIZE`, `RAG_CHUNK_OVERLAP`, `RAG_TOP_K`, `RAG_MIN_SCORE` |
 
@@ -275,16 +289,23 @@ pip install langgraph-checkpoint-postgres "psycopg[binary]" psycopg-pool
 
 ## 11. Tests
 
-The tests are standalone scripts in `backend/`; run them from there (Qdrant and a cluster must be running for most of them):
+Offline tests (no cluster, Qdrant or API key), from `backend/`:
 
 ```bash
-python test_conversation_store.py
-python test_tool_errors.py
+pip install -r requirements-dev.txt
+python -m pytest
+```
+
+The remaining scripts check live services (Qdrant, embeddings, a cluster):
+
+```bash
 python test_qdrant_connection.py
 python test_embeddings.py
 python test_retrieval.py
 python test_knowledge_tool.py
 ```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the offline tests, the frontend lint, format check and build, and both Docker image builds on pull requests and on `main`.
 
 ## 12. Roadmap
 
@@ -295,9 +316,9 @@ python test_knowledge_tool.py
 - [x] Phase 4: RAG foundation (Qdrant, embeddings, knowledge base, ingestion, retriever)
 - [x] Phase 5: RAG + agent integration (knowledge_search_tool, source citations)
 - [ ] Controlled cluster actions with approval (design in progress)
-- [ ] Phase 6: Multi-cluster and provider support (EKS, AKS, GKE, on-premises)
+- [ ] Phase 6: Multi-cluster and provider support (cluster selection done; EKS, AKS, GKE and on-premises not yet tested)
 - [x] Phase 7: React frontend and Docker deployment (browser review still to be completed)
-- [ ] Phase 8: Production readiness (auth, Docker image, Kubernetes manifests, pytest, monitoring)
+- [ ] Phase 8: Production readiness (auth, Kubernetes manifests, monitoring; pytest and CI done)
 
 ## 13. Security
 

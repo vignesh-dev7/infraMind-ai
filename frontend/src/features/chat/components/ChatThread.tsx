@@ -9,8 +9,13 @@ import { isApiError } from '@/api/client';
 import { EmptyState } from '@/components/states/EmptyState';
 import { errorMessage } from '@/components/states/panelState';
 import { Composer } from '@/features/chat/components/Composer';
-import { MessageList, ThinkingIndicator } from '@/features/chat/components/MessageList';
-import { useConversationMessages, useSendMessage, useSentMessages } from '@/features/chat/useChat';
+import { LiveTurn, MessageList } from '@/features/chat/components/MessageList';
+import {
+  useConversationMessages,
+  useLiveAnswer,
+  useSendMessage,
+  useSentMessages,
+} from '@/features/chat/useChat';
 
 interface ChatThreadProps {
   /** Conversation to show; null for a new conversation. */
@@ -50,12 +55,14 @@ export function ChatThread({
 
   const sending = latest?.status === 'pending';
   const failed = latest?.status === 'error';
+  const live = useLiveAnswer(latest?.variables.requestId);
   const messages = messagesQuery.data?.messages ?? [];
   const notFound = isApiError(messagesQuery.error) && messagesQuery.error.status === 404;
 
   function submit(message: string) {
     onDraftChange('');
-    send.mutate({ message, sessionId });
+    const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    send.mutate({ message, sessionId, requestId });
   }
 
   // A new conversation gets its ID with the first answer: follow it.
@@ -72,7 +79,7 @@ export function ChatThread({
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
-  }, [messages.length, sending, failed]);
+  }, [messages.length, sending, failed, live.text.length, live.tools.length]);
 
   let body: ReactNode;
   if (notFound) {
@@ -117,7 +124,7 @@ export function ChatThread({
         {sending && latest && (
           <MessageList messages={[{ role: 'user', content: latest.variables.message }]} />
         )}
-        {sending && <ThinkingIndicator />}
+        {sending && <LiveTurn answer={live} />}
         {failed && latest && (
           <Alert
             severity="error"

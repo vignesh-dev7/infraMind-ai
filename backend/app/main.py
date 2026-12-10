@@ -1,5 +1,5 @@
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 
 from app.tools.kubernetes.cluster import get_cluster_health
 from app.tools.kubernetes.nodes import get_nodes
@@ -9,6 +9,11 @@ from app.tools.kubernetes.deployments import get_deployments
 from app.tools.kubernetes.events import get_events
 from app.tools.kubernetes.services import get_services
 from app.tools.kubernetes.errors import classify_tool_error
+from app.tools.kubernetes.connection import (
+    UnknownClusterError,
+    list_clusters,
+    select_cluster,
+)
 from app.tools.kubernetes.metrics import (
     get_node_metrics, 
     get_pod_metrics, 
@@ -54,7 +59,18 @@ def api_error(exc: Exception, summary: str) -> HTTPException:
     )
 
 
+async def cluster_from_query(cluster: str | None = Query(default=None)):
+    """Every endpoint accepts ?cluster=<name>; without it the default is used."""
+    try:
+        select_cluster(cluster)
+    except UnknownClusterError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        raise api_error(exc, "Unable to select the cluster")
+
+
 app = FastAPI(
+    dependencies=[Depends(cluster_from_query)],
     title="InfraMind AI",
     description="AI-powered Kubernetes Operations Copilot",
     version="0.1.0",
@@ -87,6 +103,15 @@ async def application_health():
         "status": "healthy",
         "service": "inframind-backend",
     }
+
+
+@app.get("/api/v1/clusters")
+def clusters():
+    try:
+        names, default = list_clusters()
+    except Exception as exc:
+        raise api_error(exc, "Unable to list clusters")
+    return {"default": default, "clusters": names}
 
 
 @app.get("/api/v1/cluster/health")

@@ -5,6 +5,8 @@ export interface ToolUse {
   failed: boolean;
 }
 
+export const toolLabel = (name: string) => name.replace(/_tool$/, '').replaceAll('_', ' ');
+
 export type Turn =
   { role: 'user'; content: string } | { role: 'assistant'; content: string; tools: ToolUse[] };
 

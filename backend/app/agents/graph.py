@@ -8,6 +8,7 @@ from app.llm.factory import get_llm
 from app.llm.errors import LLMProviderError
 from app.tools.kubernetes.ai_tools import KUBERNETES_TOOLS
 from app.tools.kubernetes.errors import handle_tool_error
+from app.tools.kubernetes.connection import active_cluster, list_clusters
 from app.tools.knowledge.ai_tools import KNOWLEDGE_TOOLS
 
 # All tools the agent can call: live cluster data + knowledge base.
@@ -89,13 +90,29 @@ Your responsibilities:
 
 
 
+def cluster_note() -> str:
+    """Tell the model which cluster it is looking at, when there is a choice."""
+    try:
+        if len(list_clusters()[0]) < 2:
+            return ""
+        name = active_cluster()
+    except Exception:
+        # No usable kubeconfig: the tools will report that themselves.
+        return ""
+    return (
+        f"\nActive cluster: {name}. Tools read only this cluster, and your answer "
+        "must name it. Earlier messages may be about another cluster, so call the "
+        "tools again. Environment documents may describe a different cluster.\n"
+    )
+
+
 def process_query(state: AgentState):
     """
     Process the user's Kubernetes question using Gemini.
     """
 
     messages = [
-        ("system", SYSTEM_PROMPT),
+        ("system", SYSTEM_PROMPT + cluster_note()),
         *state["messages"],
     ]
 

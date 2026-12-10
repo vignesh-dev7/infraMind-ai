@@ -11,6 +11,7 @@ import { NodeUsageChart } from '@/features/dashboard/components/NodeUsageChart';
 import { PodPhaseChart } from '@/features/dashboard/components/PodPhaseChart';
 import { RecommendationsTable } from '@/features/dashboard/components/RecommendationsTable';
 import { WarningEventsTable } from '@/features/dashboard/components/WarningEventsTable';
+import { useSelectedCluster } from '@/features/clusters/selection';
 import { ALL_NAMESPACES } from '@/features/dashboard/constants';
 import {
   summarizePods,
@@ -41,6 +42,12 @@ function plural(n: number, word: string): string {
 }
 
 export function DashboardPage() {
+  // Remount on a cluster change, so the namespace filter starts over.
+  const cluster = useSelectedCluster();
+  return <Dashboard key={cluster ?? ''} />;
+}
+
+function Dashboard() {
   const [namespace, setNamespace] = useState(ALL_NAMESPACES);
   const [refreshSeconds, setRefreshSeconds] = usePersistentState('inframind.dashboard.refresh', 30);
   const q = useDashboardData(namespace, refreshSeconds);

@@ -6,9 +6,7 @@ import Collapse from '@mui/material/Collapse';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 
-import type { ToolUse } from '@/features/chat/turns';
-
-const label = (name: string) => name.replace(/_tool$/, '').replaceAll('_', ' ');
+import { toolLabel, type ToolUse } from '@/features/chat/turns';
 
 /** Which tools an answer called. Collapsed by default. */
 export function ToolsUsed({ tools }: { tools: ToolUse[] }) {
@@ -35,7 +33,7 @@ export function ToolsUsed({ tools }: { tools: ToolUse[] }) {
               size="small"
               variant="outlined"
               color={tool.failed ? 'warning' : 'default'}
-              label={tool.failed ? `${label(tool.name)} (failed)` : label(tool.name)}
+              label={tool.failed ? `${toolLabel(tool.name)} (failed)` : toolLabel(tool.name)}
             />
           ))}
         </Box>

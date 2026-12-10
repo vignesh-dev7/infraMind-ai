@@ -13,6 +13,7 @@ import type { RouteHandle } from '@/app/routes';
 import { BrandMark } from '@/components/BrandMark';
 import { Kbd } from '@/components/Kbd';
 import { useAssistant } from '@/features/assistant/assistantContext';
+import { ClusterSelect } from '@/features/clusters/ClusterSelect';
 import { layout } from '@/theme';
 import { useColorMode } from '@/theme/colorModeContext';
 
@@ -54,6 +55,8 @@ export function TopBar() {
       </Typography>
 
       <Box sx={{ flex: 1 }} />
+
+      <ClusterSelect />
 
       {!onChatPage && (
         <ButtonBase

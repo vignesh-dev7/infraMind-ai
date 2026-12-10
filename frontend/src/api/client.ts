@@ -3,7 +3,7 @@
  * /api path: Vite forwards it in development, nginx in containers.
  */
 
-const API_BASE = '/api/v1';
+export const API_BASE = '/api/v1';
 const DEFAULT_TIMEOUT_MS = 30_000;
 
 export class ApiError extends Error {
@@ -55,7 +55,7 @@ function buildUrl(path: string, query?: Query): string {
   return `${API_BASE}${path}${qs ? `?${qs}` : ''}`;
 }
 
-async function readDetail(response: Response): Promise<string | undefined> {
+export async function readDetail(response: Response): Promise<string | undefined> {
   try {
     const data: unknown = await response.json();
     if (data && typeof data === 'object' && 'detail' in data) {

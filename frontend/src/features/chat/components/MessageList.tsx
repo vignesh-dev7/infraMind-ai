@@ -7,7 +7,8 @@ import { useEffect, useState } from 'react';
 import type { ChatMessage } from '@/api/types';
 import { MarkdownMessage } from '@/features/chat/components/MarkdownMessage';
 import { ToolsUsed } from '@/features/chat/components/ToolsUsed';
-import { toTurns, type ToolUse } from '@/features/chat/turns';
+import type { LiveAnswer } from '@/features/chat/liveAnswer';
+import { toolLabel, toTurns, type ToolUse } from '@/features/chat/turns';
 
 function UserBubble({ content }: { content: string }) {
   return (
@@ -66,15 +67,8 @@ function AssistantTurn({ content, tools }: { content: string; tools: ToolUse[] }
   );
 }
 
-const THINKING_STEPS = [
-  'Reading cluster state…',
-  'Checking events and metrics…',
-  'Looking up runbooks…',
-  'Writing the answer…',
-];
-
-/** Shown while the agent works. Answers often take 10–30 seconds. */
-export function ThinkingIndicator() {
+/** What the agent is doing, with the seconds spent. */
+function Progress({ activity }: { activity: string }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const started = Date.now();
@@ -84,14 +78,13 @@ export function ThinkingIndicator() {
     );
     return () => window.clearInterval(id);
   }, []);
-  const step = THINKING_STEPS[Math.min(Math.floor(seconds / 6), THINKING_STEPS.length - 1)];
 
   return (
     <Box sx={{ display: 'flex', gap: 3, alignItems: 'center' }} role="status" aria-live="polite">
       <AssistantAvatar />
       <CircularProgress size={14} thickness={5} />
       <Typography variant="body2" color="text.secondary">
-        {step}
+        {activity}
       </Typography>
       <Typography
         variant="caption"
@@ -102,6 +95,17 @@ export function ThinkingIndicator() {
       </Typography>
     </Box>
   );
+}
+
+/** The answer as it arrives: the current tool, then the text. */
+export function LiveTurn({ answer }: { answer: LiveAnswer }) {
+  if (answer.text) return <AssistantTurn content={answer.text} tools={answer.tools} />;
+
+  const running = answer.tools.find((tool) => !tool.done);
+  let activity = 'Thinking…';
+  if (running) activity = `Running ${toolLabel(running.name)}…`;
+  else if (answer.tools.length > 0) activity = 'Writing the answer…';
+  return <Progress activity={activity} />;
 }
 
 export function MessageList({ messages }: { messages: ChatMessage[] }) {

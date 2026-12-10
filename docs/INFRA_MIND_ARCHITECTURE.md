@@ -1085,6 +1085,11 @@ Design rules:
 - Knowledge ingestion runs as a one-off command in the backend container: `docker compose run --rm backend python -m app.rag.ingest`. The knowledge base is copied into the image; rebuild the image after changing documents.
 - Local development keeps the non-container workflow (uvicorn `--reload`, Vite dev server, only `qdrant` started from Compose).
 
+## 10.2.1 Streaming and Cluster Selection (10 Dec 2026)
+
+- `POST /api/v1/chat/stream` sends server-sent events; nginx buffering is turned off by the response header `X-Accel-Buffering: no`.
+- Each kubeconfig context is a selectable cluster (`?cluster=`). Clients are cached per cluster.
+
 ## 10.3 Kubernetes Deployment
 
 ```text

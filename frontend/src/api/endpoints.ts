@@ -1,7 +1,7 @@
 import { apiGet, apiRequest } from '@/api/client';
 import type {
-  ChatResponse,
   ClusterHealth,
+  ClusterList,
   Conversation,
   ConversationList,
   ConversationMessages,
@@ -14,35 +14,30 @@ import type {
 } from '@/api/types';
 
 type Ns = string | undefined;
+/** undefined = the backend's default cluster. */
+type Cluster = string | undefined;
 
 // ---- Cluster -------------------------------------------------------------
 
 export const clusterApi = {
-  health: (signal?: AbortSignal) => apiGet<ClusterHealth>('/cluster/health', undefined, signal),
-  namespaces: (signal?: AbortSignal) => apiGet<NamespaceList>('/namespaces', undefined, signal),
-  pods: (namespace: Ns, signal?: AbortSignal) => apiGet<PodList>('/pods', { namespace }, signal),
-  warningEvents: (namespace: Ns, signal?: AbortSignal) =>
-    apiGet<EventList>('/events', { namespace, event_type: 'Warning' }, signal),
-  nodeMetrics: (signal?: AbortSignal) => apiGet<NodeMetrics>('/metrics/nodes', undefined, signal),
-  namespaceMetrics: (signal?: AbortSignal) =>
-    apiGet<NamespaceMetrics>('/metrics/namespaces', undefined, signal),
-  recommendations: (namespace: Ns, signal?: AbortSignal) =>
-    apiGet<RecommendationList>('/recommendations/resources', { namespace }, signal),
+  clusters: (signal?: AbortSignal) => apiGet<ClusterList>('/clusters', undefined, signal),
+  health: (cluster: Cluster, signal?: AbortSignal) =>
+    apiGet<ClusterHealth>('/cluster/health', { cluster }, signal),
+  namespaces: (cluster: Cluster, signal?: AbortSignal) =>
+    apiGet<NamespaceList>('/namespaces', { cluster }, signal),
+  pods: (cluster: Cluster, namespace: Ns, signal?: AbortSignal) =>
+    apiGet<PodList>('/pods', { cluster, namespace }, signal),
+  warningEvents: (cluster: Cluster, namespace: Ns, signal?: AbortSignal) =>
+    apiGet<EventList>('/events', { cluster, namespace, event_type: 'Warning' }, signal),
+  nodeMetrics: (cluster: Cluster, signal?: AbortSignal) =>
+    apiGet<NodeMetrics>('/metrics/nodes', { cluster }, signal),
+  namespaceMetrics: (cluster: Cluster, signal?: AbortSignal) =>
+    apiGet<NamespaceMetrics>('/metrics/namespaces', { cluster }, signal),
+  recommendations: (cluster: Cluster, namespace: Ns, signal?: AbortSignal) =>
+    apiGet<RecommendationList>('/recommendations/resources', { cluster, namespace }, signal),
 };
 
-// ---- Chat and conversations ----------------------------------------------
-
-/** Agent answers can take 10–30 s or more while tools run. */
-const CHAT_TIMEOUT_MS = 120_000;
-
-export const chatApi = {
-  send: (message: string, sessionId?: string) =>
-    apiRequest<ChatResponse>('/chat', {
-      method: 'POST',
-      body: { message, session_id: sessionId },
-      timeoutMs: CHAT_TIMEOUT_MS,
-    }),
-};
+// ---- Conversations (chat itself is in chatStream.ts) -----------------------
 
 export const conversationsApi = {
   list: (limit = 50, offset = 0, signal?: AbortSignal) =>

@@ -552,6 +552,15 @@ Status: Done 10 Dec 2026. Written by Claude.
 - Docker: `backend/Dockerfile`, `frontend/Dockerfile` and `nginx.conf`, Compose services under the `app` profile, `compose.minikube.yaml`. The backend port is not published.
 - Checks: typecheck, lint; tool error, conversation store and retrieval (10/10) tests. Both images built (clean `npm ci` from public npm); the stack served the app, API and one chat answer on port 3000 against Minikube, using a temporary admin kubeconfig. The read-only kubeconfig path has not been run.
 
+## 4.27 Tests, CI, Streaming and Multi-Cluster
+
+Status: Done 10 Dec 2026. Written by Claude.
+
+- pytest tests in `backend/tests/` (offline); `test_tool_errors.py` and `test_conversation_store.py` moved there. The live-service scripts stay in `backend/`. CI in `.github/workflows/ci.yml` (not yet run on GitHub).
+- `POST /api/v1/chat/stream` (server-sent events). The agent runs on its own thread, so a dropped connection cannot leave a half-finished run in the history. The UI shows the running tool and the text as it arrives.
+- Multi-cluster: one kubeconfig context per cluster, chosen per request with `?cluster=`; `KUBERNETES_CLUSTERS` limits the list. The choice is a context variable in `connection.py`, so tools take no cluster argument. Top-bar selector in the UI.
+- Checks: 26 pytest tests; typecheck, lint, build; against Minikube plus one unreachable context, the API and streamed chat used the selected cluster. Not checked: browser review, two real clusters, EKS/AKS/GKE.
+
 ---
 
 # 5. Current Repository Structure
@@ -830,7 +839,7 @@ Status: Core completed (8 Dec 2026)
 
 Status: Future
 
-- [ ] Cluster identity and connection management, multiple kubeconfig contexts, cluster registry.
+- [x] Cluster selection from kubeconfig contexts (10 Dec 2026, 4.27).
 - [ ] Cluster-specific authentication configuration.
 - [ ] Evaluate EKS, AKS, GKE; test on-premises Kubernetes (a K3s cluster is already used for the environment documents).
 - [ ] Cluster access authorization.
@@ -862,7 +871,7 @@ Status: Future
 - [ ] Postgres service in `compose.yaml` (Docker packaging of backend and frontend moved to Phase 7).
 - [ ] Kubernetes deployment manifests, ServiceAccount and RBAC (start from `knowledge-tools/inframind-readonly-rbac.yaml`).
 - [ ] Logging and monitoring.
-- [ ] Automated tests (move root test scripts into `tests/` with pytest).
+- [x] Automated offline tests with pytest and CI (10 Dec 2026). Live-service scripts are still standalone.
 - [ ] Deployment documentation; update README.
 - [ ] zMan integration evaluation.
 
@@ -884,7 +893,6 @@ Next phase: Phase 8 (authentication first, since chat history has no owner) or c
 |---|---|
 | Controlled cluster actions | Set image tag, restart deployment, delete pod. Proposed design: separate action tools behind `ACTIONS_ENABLED`; validation and server-side dry run; human approval for every action through LangGraph `interrupt()` and `POST /api/v1/chat/confirm`; `action_audit` table; `inframind-operator` RBAC role. Changes decision 7.2. Open questions: "service tag" = container image tag on a Deployment?; approval always required?; include scaling? About 1–1.5 weeks. The frontend will need an approve/reject dialog. |
 | Per-user permissions for actions | User login, then Kubernetes impersonation so cluster RBAC decides per user. Needs Phase 8 authentication. |
-| Streaming chat responses | `/api/v1/chat` waits for the full answer (10–30 s). The UI shows a timed progress indicator, not real progress. Server-sent events would stream tool steps and tokens. |
 | Namespace filter for namespace metrics | `/api/v1/metrics/namespaces` has no `namespace` parameter; the dashboard panel always shows all namespaces. |
 | Phase 6: multi-cluster | Cluster registry, `cluster` parameter on tools, cluster selector in the UI, EKS/AKS/GKE tests. |
 | Phase 8: production readiness | Authentication, Postgres test, Kubernetes manifests, logging and monitoring, pytest, CI. |
@@ -999,11 +1007,7 @@ curl -s http://localhost:6333/collections/inframind_knowledge | python3 -m json.
 ## Run Tests
 
 ```bash
-python test_conversation_store.py
-```
-
-```bash
-python test_tool_errors.py
+python -m pytest
 ```
 
 ```bash
@@ -1251,6 +1255,7 @@ Browser review of the dashboard and chat (9.1 item 1), then Step 9 (tools used) 
 | 9 Dec 2026 | Phase 7 Step 1: backend moved into `backend/` | Done; committed `01237db` |
 | 9 Dec 2026 | Floating assistant drawer and dashboard "Ask" actions added to Phase 7 (7.18) | Decided |
 | 9 Dec 2026 | Phase 7 Step 2: frontend scaffold, theme, app shell, design preview | Done; committed `393b698` |
+| 10 Dec 2026 | pytest and CI, streaming chat, cluster selection (4.27) | Done; browser review pending |
 | 9 Dec 2026 | Phase 7 Steps 3–4: typed API client, dashboard on live data | Done; browser review pending |
 | 9 Dec 2026 | Phase 7 Steps 5, 6, 8: chat and conversation management in drawer and `/chat` | Done; browser review pending |
 | 10 Dec 2026 | Drawer behaviour on `/chat`, "Tools used", REST error codes, Docker deployment (4.26) | Done; browser review pending |

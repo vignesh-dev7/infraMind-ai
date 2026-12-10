@@ -1,4 +1,5 @@
 import os
+from contextvars import ContextVar
 from functools import lru_cache, wraps
 
 from kubernetes import client, config
@@ -34,46 +35,77 @@ class _TimeoutApi:
         return call_with_timeout
 
 
-def _load_kubernetes_config():
-    """Load kubeconfig or in-cluster config based on KUBERNETES_CONNECTION_MODE."""
+IN_CLUSTER = "in-cluster"
 
+# Cluster chosen for the current request (None = default). A context variable
+# follows the request into worker threads, so tools need no cluster argument.
+_selected_cluster: ContextVar[str | None] = ContextVar("selected_cluster", default=None)
+
+
+class UnknownClusterError(Exception):
+    """The requested cluster is not configured."""
+
+
+def _connection_mode() -> str:
     mode = os.getenv("KUBERNETES_CONNECTION_MODE", "auto").lower()
 
-    if mode == "incluster":
-        config.load_incluster_config()
-
-    elif mode == "kubeconfig":
-        config.load_kube_config()
-
-    elif mode == "auto":
-        try:
-            config.load_incluster_config()
-        except ConfigException:
-            config.load_kube_config()
-
-    else:
+    if mode not in ("auto", "kubeconfig", "incluster"):
         raise ValueError(
             f"Invalid KUBERNETES_CONNECTION_MODE: {mode}. "
             "Use auto, kubeconfig, or incluster."
         )
+    if mode == "auto":
+        # Kubernetes sets this variable inside every pod.
+        return "incluster" if os.getenv("KUBERNETES_SERVICE_HOST") else "kubeconfig"
+    return mode
 
 
-@lru_cache(maxsize=1)
+def list_clusters() -> tuple[list[str], str]:
+    """
+    Return (cluster names, default name).
+
+    With a kubeconfig each context is one cluster. KUBERNETES_CLUSTERS
+    (comma separated context names) limits which of them are offered.
+    """
+    if _connection_mode() == "incluster":
+        return [IN_CLUSTER], IN_CLUSTER
+
+    contexts, current = config.list_kube_config_contexts()
+    names = [context["name"] for context in contexts]
+
+    allowed = {n.strip() for n in os.getenv("KUBERNETES_CLUSTERS", "").split(",") if n.strip()}
+    if allowed:
+        names = [name for name in names if name in allowed]
+    if not names:
+        raise ConfigException("No cluster available: check kubeconfig and KUBERNETES_CLUSTERS.")
+
+    current_name = current["name"] if current else None
+    return names, current_name if current_name in names else names[0]
+
+
+def select_cluster(name: str | None) -> None:
+    """Choose the cluster for the current request."""
+    if name and name not in list_clusters()[0]:
+        raise UnknownClusterError(f"Unknown cluster: {name}")
+    _selected_cluster.set(name or None)
+
+
+def active_cluster() -> str:
+    return _selected_cluster.get() or list_clusters()[1]
+
+
 def get_kubernetes_clients():
     """
-    Initialize and cache Kubernetes API clients.
-
-    Supported modes:
-    - kubeconfig
-    - incluster
-    - auto
+    Kubernetes API clients for the active cluster, cached per cluster.
 
     Every API call gets a (connect, read) timeout and limited retries,
     so an unreachable API server fails fast instead of hanging.
     """
+    return _clients_for(active_cluster())
 
-    _load_kubernetes_config()
 
+@lru_cache(maxsize=32)
+def _clients_for(cluster: str):
     # Read here, not at import time, so values from .env are loaded.
     connect_timeout = float(
         os.getenv("KUBERNETES_CONNECT_TIMEOUT", DEFAULT_CONNECT_TIMEOUT)
@@ -85,7 +117,11 @@ def get_kubernetes_clients():
         os.getenv("KUBERNETES_MAX_RETRIES", DEFAULT_MAX_RETRIES)
     )
 
-    configuration = client.Configuration.get_default_copy()
+    configuration = client.Configuration()
+    if cluster == IN_CLUSTER and _connection_mode() == "incluster":
+        config.load_incluster_config(client_configuration=configuration)
+    else:
+        config.load_kube_config(context=cluster, client_configuration=configuration)
     configuration.retries = max_retries
 
     api_client = client.ApiClient(configuration)

@@ -1,14 +1,24 @@
-import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  skipToken,
+  useMutation,
+  useMutationState,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 
+import { streamChat } from '@/api/chatStream';
 import { isApiError } from '@/api/client';
-import { chatApi, conversationsApi } from '@/api/endpoints';
+import { conversationsApi } from '@/api/endpoints';
+import { getSelectedCluster } from '@/features/clusters/selection';
 import type { ChatResponse, ConversationMessages } from '@/api/types';
+import { applyEvent, emptyAnswer, type LiveAnswer } from '@/features/chat/liveAnswer';
 
 export const chatKeys = {
   all: ['conversations'] as const,
   list: () => [...chatKeys.all, 'list'] as const,
   messages: (id: string) => [...chatKeys.all, 'messages', id] as const,
   send: () => [...chatKeys.all, 'send'] as const,
+  live: (requestId: string) => [...chatKeys.all, 'live', requestId] as const,
 };
 
 const LIST_LIMIT = 100;
@@ -36,6 +46,8 @@ export function useConversationMessages(sessionId: string | null) {
 export interface SendVariables {
   message: string;
   sessionId: string | null;
+  /** Identifies the question while its answer streams in. */
+  requestId: string;
 }
 
 /**
@@ -47,7 +59,12 @@ export function useSendMessage(onSession?: (sessionId: string) => void) {
 
   return useMutation<ChatResponse, Error, SendVariables>({
     mutationKey: chatKeys.send(),
-    mutationFn: ({ message, sessionId }) => chatApi.send(message, sessionId ?? undefined),
+    mutationFn: ({ message, sessionId, requestId }) =>
+      streamChat(message, sessionId ?? undefined, getSelectedCluster(), (event) => {
+        queryClient.setQueryData<LiveAnswer>(chatKeys.live(requestId), (answer) =>
+          applyEvent(answer ?? emptyAnswer, event),
+        );
+      }),
     onSuccess: (data) => {
       queryClient.setQueryData<ConversationMessages>(chatKeys.messages(data.session_id), (old) => ({
         session_id: data.session_id,
@@ -84,6 +101,15 @@ export function useSentMessages() {
       submittedAt: state.submittedAt,
     }),
   });
+}
+
+/** The partial answer to a waiting question, shared by every view. */
+export function useLiveAnswer(requestId: string | undefined): LiveAnswer {
+  const { data } = useQuery<LiveAnswer>({
+    queryKey: chatKeys.live(requestId ?? ''),
+    queryFn: skipToken,
+  });
+  return data ?? emptyAnswer;
 }
 
 export function useConversationActions() {

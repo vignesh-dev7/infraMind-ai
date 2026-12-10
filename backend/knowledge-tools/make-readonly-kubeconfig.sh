@@ -31,15 +31,15 @@ clusters:
     server: ${SERVER}
     certificate-authority-data: ${CA}
 users:
-- name: ${SA}
+- name: ${SA}-${CLUSTER}
   user:
     token: ${TOKEN}
 contexts:
-- name: inframind-readonly
+- name: ${CLUSTER}
   context:
     cluster: ${CLUSTER}
-    user: ${SA}
-current-context: inframind-readonly
+    user: ${SA}-${CLUSTER}
+current-context: ${CLUSTER}
 EOF
 chmod 600 "$OUT"
 

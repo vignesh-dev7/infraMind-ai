@@ -2,6 +2,11 @@
 
 // ---- Cluster -------------------------------------------------------------
 
+export interface ClusterList {
+  default: string;
+  clusters: string[];
+}
+
 export interface ClusterHealth {
   cluster_version: string;
   total_nodes: number;
