@@ -117,6 +117,7 @@ function DrawerContent({ onExpand }: { onExpand: () => void }) {
 
       <Box sx={{ flex: 1, minHeight: 0 }}>
         <ChatThread
+          key={sessionId ?? 'new'}
           sessionId={sessionId}
           onSessionChange={setSessionId}
           draft={draft}

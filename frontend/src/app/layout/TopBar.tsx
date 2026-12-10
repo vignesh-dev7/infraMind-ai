@@ -6,8 +6,9 @@ import ButtonBase from '@mui/material/ButtonBase';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
-import { useMatches } from 'react-router-dom';
+import { useLocation, useMatches } from 'react-router-dom';
 
+import { isChatPath } from '@/app/paths';
 import type { RouteHandle } from '@/app/routes';
 import { BrandMark } from '@/components/BrandMark';
 import { Kbd } from '@/components/Kbd';
@@ -28,6 +29,7 @@ export function TopBar() {
   const title = usePageTitle();
   const { mode, toggleMode } = useColorMode();
   const assistant = useAssistant();
+  const onChatPage = isChatPath(useLocation().pathname);
 
   return (
     <Box
@@ -53,34 +55,36 @@ export function TopBar() {
 
       <Box sx={{ flex: 1 }} />
 
-      <ButtonBase
-        onClick={() => assistant.openAssistant()}
-        aria-label="Ask InfraMind"
-        sx={{
-          display: { xs: 'none', sm: 'flex' },
-          alignItems: 'center',
-          gap: 2,
-          width: 280,
-          height: 32,
-          px: 3,
-          borderRadius: 1.5,
-          border: 1,
-          borderColor: 'border.subtle',
-          bgcolor: 'surface.sunken',
-          color: 'text.secondary',
-          justifyContent: 'flex-start',
-          transition: (t) => t.transitions.create(['border-color', 'color']),
-          '&:hover': { borderColor: 'border.strong', color: 'text.primary' },
-          '&:focus-visible': { outline: 2, outlineColor: 'primary.main', outlineOffset: 1 },
-        }}
-      >
-        <SearchRounded sx={{ fontSize: 16 }} />
-        <Typography variant="body2" sx={{ flex: 1, textAlign: 'left' }}>
-          Ask InfraMind…
-        </Typography>
-        <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
-        <Kbd>K</Kbd>
-      </ButtonBase>
+      {!onChatPage && (
+        <ButtonBase
+          onClick={() => assistant.openAssistant()}
+          aria-label="Ask InfraMind"
+          sx={{
+            display: { xs: 'none', sm: 'flex' },
+            alignItems: 'center',
+            gap: 2,
+            width: 280,
+            height: 32,
+            px: 3,
+            borderRadius: 1.5,
+            border: 1,
+            borderColor: 'border.subtle',
+            bgcolor: 'surface.sunken',
+            color: 'text.secondary',
+            justifyContent: 'flex-start',
+            transition: (t) => t.transitions.create(['border-color', 'color']),
+            '&:hover': { borderColor: 'border.strong', color: 'text.primary' },
+            '&:focus-visible': { outline: 2, outlineColor: 'primary.main', outlineOffset: 1 },
+          }}
+        >
+          <SearchRounded sx={{ fontSize: 16 }} />
+          <Typography variant="body2" sx={{ flex: 1, textAlign: 'left' }}>
+            Ask InfraMind…
+          </Typography>
+          <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
+          <Kbd>K</Kbd>
+        </ButtonBase>
+      )}
 
       <Tooltip title={mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
         <IconButton onClick={toggleMode} aria-label="Toggle colour theme">

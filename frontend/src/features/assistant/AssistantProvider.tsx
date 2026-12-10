@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
+import { isChatPath } from '@/app/paths';
 import {
   AssistantContext,
   type AssistantContextValue,
@@ -40,7 +41,8 @@ export function AssistantProvider({ children }: { children: ReactNode }) {
     function onKeyDown(event: KeyboardEvent) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        toggleAssistant();
+        // No drawer on the Conversations page; don't flip its state unseen.
+        if (!isChatPath(window.location.pathname)) toggleAssistant();
       }
     }
     window.addEventListener('keydown', onKeyDown);

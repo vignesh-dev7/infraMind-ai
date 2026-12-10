@@ -3,14 +3,14 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { isApiError } from '@/api/client';
 import { EmptyState } from '@/components/states/EmptyState';
 import { errorMessage } from '@/components/states/panelState';
 import { Composer } from '@/features/chat/components/Composer';
 import { MessageList, ThinkingIndicator } from '@/features/chat/components/MessageList';
-import { useConversationMessages, useSendMessage } from '@/features/chat/useChat';
+import { useConversationMessages, useSendMessage, useSentMessages } from '@/features/chat/useChat';
 
 interface ChatThreadProps {
   /** Conversation to show; null for a new conversation. */
@@ -40,30 +40,33 @@ export function ChatThread({
   const messagesQuery = useConversationMessages(sessionId);
   const send = useSendMessage();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const currentSession = useRef(sessionId);
-  useEffect(() => {
-    currentSession.current = sessionId;
-  }, [sessionId]);
 
-  const sending = send.isPending && send.variables?.sessionId === sessionId;
-  const failed = send.isError && send.variables?.sessionId === sessionId;
+  // Watch the question waiting on this thread, even if another view sent it.
+  const sent = useSentMessages().filter((m) => m.variables.sessionId === sessionId);
+  const waiting = sent.find((m) => m.status === 'pending');
+  const [watched, setWatched] = useState<number | null>(null);
+  if (waiting && waiting.submittedAt !== watched) setWatched(waiting.submittedAt);
+  const latest = sent.find((m) => m.submittedAt === watched);
+
+  const sending = latest?.status === 'pending';
+  const failed = latest?.status === 'error';
   const messages = messagesQuery.data?.messages ?? [];
   const notFound = isApiError(messagesQuery.error) && messagesQuery.error.status === 404;
 
-  function submit(message: string, targetSession = sessionId) {
+  function submit(message: string) {
     onDraftChange('');
-    send.mutate(
-      { message, sessionId: targetSession },
-      {
-        onSuccess: (data) => {
-          // Follow a newly created session only if the user is still on this thread.
-          if (currentSession.current === targetSession && data.session_id !== targetSession) {
-            onSessionChange(data.session_id);
-          }
-        },
-      },
-    );
+    send.mutate({ message, sessionId });
   }
+
+  // A new conversation gets its ID with the first answer: follow it.
+  const createdSession = sessionId === null ? latest?.data?.session_id : undefined;
+  const follow = useRef(onSessionChange);
+  useEffect(() => {
+    follow.current = onSessionChange;
+  });
+  useEffect(() => {
+    if (createdSession) follow.current(createdSession);
+  }, [createdSession]);
 
   // Keep the newest message in view.
   useEffect(() => {
@@ -111,26 +114,22 @@ export function ChatThread({
     body = (
       <Stack spacing={6}>
         <MessageList messages={messages} />
-        {sending && send.variables && (
-          <MessageList messages={[{ role: 'user', content: send.variables.message }]} />
+        {sending && latest && (
+          <MessageList messages={[{ role: 'user', content: latest.variables.message }]} />
         )}
         {sending && <ThinkingIndicator />}
-        {failed && send.variables && (
+        {failed && latest && (
           <Alert
             severity="error"
             action={
-              <Button
-                color="inherit"
-                size="small"
-                onClick={() => send.variables && submit(send.variables.message)}
-              >
+              <Button color="inherit" size="small" onClick={() => submit(latest.variables.message)}>
                 Retry
               </Button>
             }
           >
-            {isApiError(send.error) && send.error.status === 503
+            {isApiError(latest.error) && latest.error.status === 503
               ? 'The AI provider is unavailable right now. Try again in a moment.'
-              : `The question could not be answered. ${errorMessage(send.error)}`}
+              : `The question could not be answered. ${errorMessage(latest.error)}`}
           </Alert>
         )}
       </Stack>

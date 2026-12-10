@@ -2,23 +2,16 @@ import ChatBubbleOutlineRounded from '@mui/icons-material/ChatBubbleOutlineRound
 import ButtonBase from '@mui/material/ButtonBase';
 import Grow from '@mui/material/Grow';
 import Typography from '@mui/material/Typography';
-import { useLocation } from 'react-router-dom';
-
-import { paths } from '@/app/paths';
-
 import { useAssistant } from '@/features/assistant/assistantContext';
 
 /**
- * Quiet floating entry point, bottom right. Hidden while the drawer is open and
- * on the full-page conversations view, which has its own composer.
+ * Quiet floating entry point, bottom right. Hidden while the drawer is open.
  */
 export function AssistantLauncher() {
   const { open, openAssistant } = useAssistant();
-  const { pathname } = useLocation();
-  const onChatPage = pathname === paths.chat || pathname.startsWith(`${paths.chat}/`);
 
   return (
-    <Grow in={!open && !onChatPage} unmountOnExit>
+    <Grow in={!open} unmountOnExit>
       <ButtonBase
         onClick={openAssistant}
         aria-label="Open InfraMind assistant"

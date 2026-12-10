@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { isApiError } from '@/api/client';
 import { chatApi, conversationsApi } from '@/api/endpoints';
@@ -8,6 +8,7 @@ export const chatKeys = {
   all: ['conversations'] as const,
   list: () => [...chatKeys.all, 'list'] as const,
   messages: (id: string) => [...chatKeys.all, 'messages', id] as const,
+  send: () => [...chatKeys.all, 'send'] as const,
 };
 
 const LIST_LIMIT = 100;
@@ -45,6 +46,7 @@ export function useSendMessage(onSession?: (sessionId: string) => void) {
   const queryClient = useQueryClient();
 
   return useMutation<ChatResponse, Error, SendVariables>({
+    mutationKey: chatKeys.send(),
     mutationFn: ({ message, sessionId }) => chatApi.send(message, sessionId ?? undefined),
     onSuccess: (data) => {
       queryClient.setQueryData<ConversationMessages>(chatKeys.messages(data.session_id), (old) => ({
@@ -62,6 +64,23 @@ export function useSendMessage(onSession?: (sessionId: string) => void) {
       // The backend may have stored the question before failing; show what it kept.
       if (sessionId) void queryClient.invalidateQueries({ queryKey: chatKeys.messages(sessionId) });
     },
+  });
+}
+
+/**
+ * Every question sent to the agent, whichever view sent it. Lets a thread show
+ * one that was still waiting when the user moved from the drawer to the page.
+ */
+export function useSentMessages() {
+  return useMutationState({
+    filters: { mutationKey: chatKeys.send() },
+    select: ({ state }) => ({
+      status: state.status,
+      variables: state.variables as SendVariables,
+      data: state.data as ChatResponse | undefined,
+      error: state.error,
+      submittedAt: state.submittedAt,
+    }),
   });
 }
 

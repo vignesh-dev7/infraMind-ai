@@ -1,8 +1,9 @@
 import Box from '@mui/material/Box';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 
 import { NavRail } from '@/app/layout/NavRail';
 import { TopBar } from '@/app/layout/TopBar';
+import { isChatPath } from '@/app/paths';
 import { AssistantDrawer } from '@/features/assistant/components/AssistantDrawer';
 import { AssistantLauncher } from '@/features/assistant/components/AssistantLauncher';
 import { usePersistentState } from '@/hooks/usePersistentState';
@@ -10,6 +11,9 @@ import { layout } from '@/theme';
 
 export function AppShell() {
   const [navCollapsed, setNavCollapsed] = usePersistentState('inframind.navCollapsed', false);
+
+  // The Conversations page is the chat itself, so the side assistant stays out of the way.
+  const onChatPage = isChatPath(useLocation().pathname);
 
   return (
     <Box
@@ -33,8 +37,12 @@ export function AppShell() {
         </Box>
       </Box>
 
-      <AssistantDrawer />
-      <AssistantLauncher />
+      {!onChatPage && (
+        <>
+          <AssistantDrawer />
+          <AssistantLauncher />
+        </>
+      )}
     </Box>
   );
 }

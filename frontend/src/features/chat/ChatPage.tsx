@@ -1,8 +1,8 @@
 import ForumOutlined from '@mui/icons-material/ForumOutlined';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
-import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 
 import { paths } from '@/app/paths';
 import { EmptyState } from '@/components/states/EmptyState';
@@ -16,10 +16,15 @@ export function ChatPage() {
   const { sessionId: routeSession } = useParams();
   const sessionId = routeSession ?? null;
   const navigate = useNavigate();
-  const { setSessionId: setAssistantSession } = useAssistant();
-  const [draft, setDraft] = useState('');
+  // Conversation and unsent text are shared with the drawer, so both carry over.
+  const {
+    sessionId: assistantSession,
+    setSessionId: setAssistantSession,
+    draft,
+    setDraft,
+  } = useAssistant();
 
-  // The drawer follows the conversation open here, so "expand" and back stay in sync.
+  // The drawer follows the conversation open here, so leaving the page keeps it.
   useEffect(() => {
     if (sessionId) setAssistantSession(sessionId);
   }, [sessionId, setAssistantSession]);
@@ -28,6 +33,11 @@ export function ChatPage() {
     if (!id) setAssistantSession(null);
     navigate(id ? paths.chatSession(id) : paths.chat);
   };
+
+  // Opened without a session in the URL: continue the one from the drawer.
+  if (!sessionId && assistantSession) {
+    return <Navigate to={paths.chatSession(assistantSession)} replace />;
+  }
 
   return (
     <Card
