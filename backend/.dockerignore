@@ -1,0 +1,8 @@
+# Only app/, knowledge/ and requirements.txt are copied; keep secrets out of the context.
+venv
+**/__pycache__
+.env
+.env.*
+*.sqlite*
+*.kubeconfig
+test_*.py

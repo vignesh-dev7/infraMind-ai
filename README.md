@@ -67,7 +67,8 @@ infraMind-ai/
 │   └── src/                         api/ (typed client), features/dashboard, features/chat,
 │                                    features/assistant (drawer), components/, theme/
 ├── docs/                            Architecture and continuity documents
-├── compose.yaml                     Qdrant for local development
+├── compose.yaml                     Qdrant for development; full stack with --profile app
+├── compose.minikube.yaml            Lets the backend container reach Minikube
 ├── README.md
 └── .gitignore
 ```
@@ -165,6 +166,37 @@ The web app has two views:
 The backend, Qdrant and a cluster must be running for live data.
 
 Notes: `package-lock.json` resolves packages from public npm (`registry.npmjs.org`). Do not run `npm` with `sudo`; a root-owned `node_modules` makes `npm run build` fail (Known Issue 18 in `docs/PROJECT_CONTINUITY.md`).
+
+### Run with Docker
+
+Runs the web app, backend and Qdrant in containers. The web app is at `http://localhost:3000`.
+
+1. Create `backend/.env` (Section 5).
+2. Create a read-only kubeconfig as `deploy/kubeconfig` (needs admin `kubectl` access once):
+
+```bash
+kubectl apply -f backend/knowledge-tools/inframind-readonly-rbac.yaml
+mkdir -p deploy
+bash backend/knowledge-tools/make-readonly-kubeconfig.sh 24h deploy/kubeconfig
+```
+
+The token in it expires (here after 24 hours); run the script again to renew it, then restart the backend. The server address in the file must be reachable from a container.
+
+3. Start the stack and load the knowledge base:
+
+```bash
+docker compose --profile app up -d --build
+docker compose --profile app run --rm backend python -m app.rag.ingest
+```
+
+**Minikube:** a container cannot reach `127.0.0.1`. Change the server address, and add `compose.minikube.yaml` so the backend joins Minikube's network:
+
+```bash
+sed -i 's#server: https://127.0.0.1:[0-9]*#server: https://minikube:8443#' deploy/kubeconfig
+docker compose -f compose.yaml -f compose.minikube.yaml --profile app up -d --build
+```
+
+The web app is published on `127.0.0.1` only, because InfraMind has no login yet. `FRONTEND_BIND=0.0.0.0` exposes it to your network. `KUBECONFIG_FILE` selects a kubeconfig other than `deploy/kubeconfig`. Stop with `docker compose --profile app down` (data is kept).
 
 ## 7. Using the Chat API
 
@@ -264,7 +296,7 @@ python test_knowledge_tool.py
 - [x] Phase 5: RAG + agent integration (knowledge_search_tool, source citations)
 - [ ] Controlled cluster actions with approval (design in progress)
 - [ ] Phase 6: Multi-cluster and provider support (EKS, AKS, GKE, on-premises)
-- [ ] Phase 7: React frontend and Docker deployment (in progress: live dashboard and chat done; tool visibility and Docker images next)
+- [x] Phase 7: React frontend and Docker deployment (browser review still to be completed)
 - [ ] Phase 8: Production readiness (auth, Docker image, Kubernetes manifests, pytest, monitoring)
 
 ## 13. Security
@@ -278,4 +310,4 @@ python test_knowledge_tool.py
 
 **Project:** InfraMind AI  
 **Category:** AI / Kubernetes / DevOps  
-**Current Stage:** Phase 7 in progress (web dashboard and chat connected to the backend)
+**Current Stage:** Phase 7 built (web app and Docker); browser review pending

@@ -1,0 +1,11 @@
+# Add-on for a local Minikube cluster: lets the backend reach the API server.
+# The kubeconfig must use  server: https://minikube:8443
+#
+#   docker compose -f compose.yaml -f compose.minikube.yaml --profile app up -d --build
+services:
+  backend:
+    networks: [default, minikube]
+
+networks:
+  minikube:
+    external: true

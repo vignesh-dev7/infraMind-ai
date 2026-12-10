@@ -21,11 +21,11 @@ export function useConversationList() {
   });
 }
 
-/** Messages of one conversation (user and assistant turns; tool output hidden). */
+/** Messages of one conversation, including tool calls for the "Tools used" panel. */
 export function useConversationMessages(sessionId: string | null) {
   return useQuery({
     queryKey: chatKeys.messages(sessionId ?? ''),
-    queryFn: ({ signal }) => conversationsApi.messages(sessionId as string, false, signal),
+    queryFn: ({ signal }) => conversationsApi.messages(sessionId as string, true, signal),
     enabled: Boolean(sessionId),
     staleTime: Infinity,
     // A missing conversation (404) will not appear by retrying.
@@ -57,6 +57,8 @@ export function useSendMessage(onSession?: (sessionId: string) => void) {
           { role: 'assistant', content: data.response },
         ],
       }));
+      // The answer shows at once; the refetch adds which tools produced it.
+      void queryClient.invalidateQueries({ queryKey: chatKeys.messages(data.session_id) });
       void queryClient.invalidateQueries({ queryKey: chatKeys.list() });
       onSession?.(data.session_id);
     },

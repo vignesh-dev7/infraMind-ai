@@ -6,6 +6,8 @@ import { useEffect, useState } from 'react';
 
 import type { ChatMessage } from '@/api/types';
 import { MarkdownMessage } from '@/features/chat/components/MarkdownMessage';
+import { ToolsUsed } from '@/features/chat/components/ToolsUsed';
+import { toTurns, type ToolUse } from '@/features/chat/turns';
 
 function UserBubble({ content }: { content: string }) {
   return (
@@ -52,11 +54,12 @@ function AssistantAvatar() {
   );
 }
 
-function AssistantTurn({ content }: { content: string }) {
+function AssistantTurn({ content, tools }: { content: string; tools: ToolUse[] }) {
   return (
     <Box sx={{ display: 'flex', gap: 3, minWidth: 0 }}>
       <AssistantAvatar />
       <Box sx={{ flex: 1, minWidth: 0 }}>
+        {tools.length > 0 && <ToolsUsed tools={tools} />}
         <MarkdownMessage content={content} />
       </Box>
     </Box>
@@ -104,13 +107,13 @@ export function ThinkingIndicator() {
 export function MessageList({ messages }: { messages: ChatMessage[] }) {
   return (
     <>
-      {messages.map((message, index) => {
-        if (message.role === 'user') return <UserBubble key={index} content={message.content} />;
-        if (message.role === 'assistant' && message.content.trim()) {
-          return <AssistantTurn key={index} content={message.content} />;
-        }
-        return null;
-      })}
+      {toTurns(messages).map((turn, index) =>
+        turn.role === 'user' ? (
+          <UserBubble key={index} content={turn.content} />
+        ) : (
+          <AssistantTurn key={index} content={turn.content} tools={turn.tools} />
+        ),
+      )}
     </>
   );
 }

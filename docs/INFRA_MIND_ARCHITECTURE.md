@@ -226,11 +226,11 @@ The diagram represents the intended logical architecture. Some components are im
 | Conversation Persistence | SQLite | LangGraph checkpoints | Implemented |
 | Vector Database | Qdrant | Semantic document retrieval | Implemented |
 | Embeddings | Configurable embedding model (Gemini `gemini-embedding-001`, 768 dims) | Vector generation | Implemented |
-| Frontend | React, TypeScript, Vite | Chat interface and dashboard | In progress (Phase 7) |
-| UI Components | MUI (Material UI) | Layout, navigation, forms, tables | In progress (Phase 7) |
-| Charts | MUI X Charts | Dashboard visualizations | In progress (Phase 7) |
-| Web Server / Reverse Proxy | nginx | Serves the built frontend, proxies `/api` to the backend | In progress (Phase 7) |
-| Containerization | Docker, Docker Compose | Backend, frontend and Qdrant containers on one network | In progress (Phase 7) |
+| Frontend | React, TypeScript, Vite | Chat interface and dashboard | Implemented |
+| UI Components | MUI (Material UI) | Layout, navigation, forms, tables | Implemented |
+| Charts | MUI X Charts | Dashboard visualizations | Implemented |
+| Web Server / Reverse Proxy | nginx | Serves the built frontend, proxies `/api` to the backend | Implemented |
+| Containerization | Docker, Docker Compose | Backend, frontend and Qdrant containers on one network | Implemented |
 | Deployment | Kubernetes | Application deployment | Planned (Phase 8) |
 
 The technology stack should remain modular. New providers and infrastructure integrations should not require changes to unrelated application layers.
@@ -687,7 +687,7 @@ Do not assume LangGraph checkpoint records alone provide a complete conversation
 
 ## 5.9 Frontend Layer
 
-Status: In progress (Phase 7, decided 9 Dec 2026). Implemented 9 Dec 2026: typed API client, dashboard on live data, chat and conversation management in the drawer and on `/chat`. Pending: tool visibility, Docker packaging.
+Status: Implemented (Phase 7). Typed API client, dashboard on live data, chat and conversation management in the drawer and on `/chat`, a "Tools used" list on each answer, and Docker packaging. A full browser review is pending.
 
 Technology: React with TypeScript, built with Vite. MUI for components and MUI X Charts for the dashboard.
 
@@ -1071,7 +1071,7 @@ frontend container (nginx, port 8080)
 | Service | Image | Container port | Host port | Data |
 |---|---|---|---|---|
 | frontend | multi-stage: Node (build) → nginx (unprivileged) | 8080 | 3000 (configurable) | none |
-| backend | `python:3.12-slim`, non-root user | 8000 | `127.0.0.1:8000` (optional, for Swagger) | volume `/data` |
+| backend | `python:3.12-slim`, non-root user | 8000 | not published by default | volume `/data` |
 | qdrant | `qdrant/qdrant:v1.15.4` | 6333, 6334 | `127.0.0.1` only | volume `inframind-qdrant-data` |
 
 Design rules:
@@ -1298,8 +1298,8 @@ Daily implementation progress belongs in:
 | Embedding integration (provider-independent factory) | Implemented |
 | Qdrant integration (Docker Compose) | Implemented |
 | PostgreSQL persistence | Implemented, untested |
-| React UI (MUI, MUI X Charts) | Dashboard and chat implemented; tool visibility pending (Phase 7) |
-| Docker Compose deployment (frontend, backend, Qdrant) | In progress (Phase 7) |
+| React UI (MUI, MUI X Charts) | Implemented (browser review pending) |
+| Docker Compose deployment (frontend, backend, Qdrant) | Implemented |
 | Multi-cluster support | Future |
 | Controlled remediation | Future |
 

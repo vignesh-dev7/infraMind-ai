@@ -7,6 +7,7 @@ import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { paths } from '@/app/paths';
 import { EmptyState } from '@/components/states/EmptyState';
 import { useAssistant } from '@/features/assistant/assistantContext';
+import { SessionSwitcher } from '@/features/assistant/components/SessionSwitcher';
 import { ChatThread } from '@/features/chat/components/ChatThread';
 import { ConversationList } from '@/features/chat/components/ConversationList';
 import { layout } from '@/theme';
@@ -65,26 +66,41 @@ export function ChatPage() {
         />
       </Box>
 
-      <Box sx={{ minWidth: 0, minHeight: 0 }}>
-        <ChatThread
-          key={sessionId ?? 'new'}
-          sessionId={sessionId}
-          onSessionChange={(id) =>
-            id ? navigate(paths.chatSession(id), { replace: true }) : open(null)
-          }
-          draft={draft}
-          onDraftChange={setDraft}
-          px={6}
-          maxWidth={820}
-          autoFocus
-          empty={
-            <EmptyState
-              icon={<ForumOutlined />}
-              title="Start a conversation"
-              description="Ask about cluster health, failing workloads or resource usage. Answers combine live cluster data with your runbooks and cite their sources."
-            />
-          }
-        />
+      <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0 }}>
+        {/* Narrow screens have no sidebar: switch conversations from here. */}
+        <Box
+          sx={{
+            display: { xs: 'flex', md: 'none' },
+            px: 6,
+            py: 2,
+            borderBottom: 1,
+            borderColor: 'border.subtle',
+          }}
+        >
+          <SessionSwitcher activeId={sessionId} onSelect={open} />
+        </Box>
+
+        <Box sx={{ flex: 1, minHeight: 0 }}>
+          <ChatThread
+            key={sessionId ?? 'new'}
+            sessionId={sessionId}
+            onSessionChange={(id) =>
+              id ? navigate(paths.chatSession(id), { replace: true }) : open(null)
+            }
+            draft={draft}
+            onDraftChange={setDraft}
+            px={6}
+            maxWidth={820}
+            autoFocus
+            empty={
+              <EmptyState
+                icon={<ForumOutlined />}
+                title="Start a conversation"
+                description="Ask about cluster health, failing workloads or resource usage. Answers combine live cluster data with your runbooks and cite their sources."
+              />
+            }
+          />
+        </Box>
       </Box>
     </Card>
   );

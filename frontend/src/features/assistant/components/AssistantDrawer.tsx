@@ -95,7 +95,7 @@ function DrawerContent({ onExpand }: { onExpand: () => void }) {
           borderColor: 'border.subtle',
         }}
       >
-        <SessionSwitcher />
+        <SessionSwitcher activeId={sessionId} onSelect={setSessionId} />
         <Stack direction="row" spacing={0.5}>
           <Tooltip title="New conversation">
             <IconButton onClick={() => setSessionId(null)} aria-label="New conversation">

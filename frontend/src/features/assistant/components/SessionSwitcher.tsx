@@ -4,17 +4,21 @@ import Popover from '@mui/material/Popover';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 
-import { useAssistant } from '@/features/assistant/assistantContext';
 import { ConversationList } from '@/features/chat/components/ConversationList';
 import { useConversationList } from '@/features/chat/useChat';
 
-/** Drawer title button: shows the active conversation and opens the switcher. */
-export function SessionSwitcher() {
+interface SessionSwitcherProps {
+  activeId: string | null;
+  /** Switch conversation; null starts a new one. */
+  onSelect: (id: string | null) => void;
+}
+
+/** Title button: shows the active conversation and opens the switcher. */
+export function SessionSwitcher({ activeId, onSelect }: SessionSwitcherProps) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const { sessionId, setSessionId } = useAssistant();
   const list = useConversationList();
   const title =
-    (sessionId && list.data?.conversations.find((c) => c.session_id === sessionId)?.title) ||
+    (activeId && list.data?.conversations.find((c) => c.session_id === activeId)?.title) ||
     'New conversation';
 
   const close = () => setAnchor(null);
@@ -51,17 +55,17 @@ export function SessionSwitcher() {
         slotProps={{ paper: { sx: { width: 340, height: 460, mt: 1 } } }}
       >
         <ConversationList
-          activeId={sessionId}
+          activeId={activeId}
           autoFocusSearch
           onSelect={(id) => {
-            setSessionId(id);
+            onSelect(id);
             close();
           }}
           onNew={() => {
-            setSessionId(null);
+            onSelect(null);
             close();
           }}
-          onActiveDeleted={() => setSessionId(null)}
+          onActiveDeleted={() => onSelect(null)}
         />
       </Popover>
     </>

@@ -8,6 +8,7 @@ from app.tools.kubernetes.pods import get_pods, get_pod_logs
 from app.tools.kubernetes.deployments import get_deployments
 from app.tools.kubernetes.events import get_events
 from app.tools.kubernetes.services import get_services
+from app.tools.kubernetes.errors import classify_tool_error
 from app.tools.kubernetes.metrics import (
     get_node_metrics, 
     get_pod_metrics, 
@@ -24,6 +25,35 @@ from app.api.conversations import router as conversations_router
 import logging
 
 logger = logging.getLogger(__name__)
+
+# HTTP status for each error category; anything else is 503.
+ERROR_STATUS = {
+    "authentication_failed": 401,
+    "authorization_denied": 403,
+    "not_found": 404,
+    "kubernetes_api_error": 400,
+    "internal_error": 500,
+}
+
+
+def api_error(exc: Exception, summary: str) -> HTTPException:
+    """Log a failed cluster read and turn it into a REST error."""
+    error = classify_tool_error(exc)
+    category = error["category"]
+
+    if category == "internal_error":
+        logger.error(summary, exc_info=exc)
+        detail = summary
+    else:
+        logger.warning("%s: %s", summary, error["message"])
+        detail = f"{summary}: {error['message']}"
+
+    return HTTPException(
+        status_code=ERROR_STATUS.get(category, 503),
+        detail=detail,
+    )
+
+
 app = FastAPI(
     title="InfraMind AI",
     description="AI-powered Kubernetes Operations Copilot",
@@ -60,71 +90,53 @@ async def application_health():
 
 
 @app.get("/api/v1/cluster/health")
-async def cluster_health():
+def cluster_health():
     try:
         return get_cluster_health()
 
     except Exception as exc:
-        raise HTTPException(
-            status_code=503,
-            detail=f"Unable to retrieve cluster health: {str(exc)}",
-        )
+        raise api_error(exc, "Unable to retrieve cluster health")
 
 @app.get("/api/v1/nodes")
-async def list_nodes():
+def list_nodes():
     try:
         return get_nodes()
-    except Exception:
-        raise HTTPException(
-            status_code=503,
-            detail="Unable to retrieve Kubernetes nodes",
-        )
+    except Exception as exc:
+        raise api_error(exc, "Unable to retrieve Kubernetes nodes")
 
 @app.get("/api/v1/namespaces")
-async def list_namespaces():
+def list_namespaces():
     try:
         return get_namespaces()
-    except Exception:
-        raise HTTPException(
-            status_code=503,
-            detail="Unable to retrieve Kubernetes namespaces"
-        )
+    except Exception as exc:
+        raise api_error(exc, "Unable to retrieve Kubernetes namespaces")
 
 @app.get("/api/v1/pods")
-async def list_pods(namespace: str = None):
+def list_pods(namespace: str = None):
     try:
         return get_pods(namespace)
-    except Exception:
-        raise HTTPException(
-            status_code=503,
-            detail="Unable to retrieve Kubernetes pods",
-        )
+    except Exception as exc:
+        raise api_error(exc, "Unable to retrieve Kubernetes pods")
 
 @app.get("/api/v1/deployments")
-async def list_deployments(namespace: str = None):
+def list_deployments(namespace: str = None):
     try:
         return get_deployments(namespace)
-    except Exception:
-        raise HTTPException(
-            status_code=503,
-            detail="Unable to retrieve Kubernetes deployments",
-        )
+    except Exception as exc:
+        raise api_error(exc, "Unable to retrieve Kubernetes deployments")
 
 @app.get("/api/v1/events")
-async def list_events(
+def list_events(
     namespace: str = None,
     event_type: str = None,
 ):
     try:
         return get_events(namespace, event_type)
-    except Exception:
-        raise HTTPException(
-            status_code=503,
-            detail="Unable to retrieve Kubernetes events",
-        )
+    except Exception as exc:
+        raise api_error(exc, "Unable to retrieve Kubernetes events")
 
 @app.get("/api/v1/pods/{namespace}/{pod_name}/logs")
-async def pod_logs(
+def pod_logs(
     namespace: str,
     pod_name: str,
     container: str = None,
@@ -139,93 +151,64 @@ async def pod_logs(
             tail_lines=tail_lines,
             previous=previous,
         )
-    except Exception:
-        raise HTTPException(
-            status_code=503,
-            detail="Unable to retrieve pod logs",
-        )
+    except Exception as exc:
+        raise api_error(exc, "Unable to retrieve pod logs")
 
 @app.get("/api/v1/services")
-async def list_services(namespace: str = None):
+def list_services(namespace: str = None):
     try:
         return get_services(namespace)
-    except Exception:
-        raise HTTPException(
-            status_code=503,
-            detail="Unable to retrieve Kubernetes services",
-        )
+    except Exception as exc:
+        raise api_error(exc, "Unable to retrieve Kubernetes services")
 
 @app.get("/api/v1/metrics/nodes")
 def node_metrics():
     try:
         return get_node_metrics()
-    except Exception:
-        raise HTTPException(
-            status_code=503,
-            detail="Unable to retrieve node metrics"
-        )
+    except Exception as exc:
+        raise api_error(exc, "Unable to retrieve node metrics")
 
 @app.get("/api/v1/metrics/pods")
 def pod_metrics(namespace: str = None):
     try:
         return get_pod_metrics(namespace)
-    except Exception:
-        raise HTTPException(
-            status_code=503,
-            detail="Unable to retrieve pod metrics"
-        )
+    except Exception as exc:
+        raise api_error(exc, "Unable to retrieve pod metrics")
 
 @app.get("/api/v1/metrics/namespaces")
 def namespace_metrics():
     try:
         return get_namespace_metrics()
-    except Exception:
-        raise HTTPException(
-            status_code=503,
-            detail="Unable to retrieve namespace metrics"
-        )
+    except Exception as exc:
+        raise api_error(exc, "Unable to retrieve namespace metrics")
 
 
 @app.get("/api/v1/health/nodes")
 def node_resource_health():
     try:
         return get_node_resource_health()
-    except Exception:
-        raise HTTPException(
-            status_code=503,
-            detail="Unable to analyze node resource health"
-        )
+    except Exception as exc:
+        raise api_error(exc, "Unable to analyze node resource health")
 
 @app.get("/api/v1/health/pods")
 def pod_resource_health(namespace: str = None):
     try:
         return get_pod_resource_health(namespace)
-    except Exception:
-        raise HTTPException(
-            status_code=503,
-            detail="Unable to analyze pod resource health"
-        )
+    except Exception as exc:
+        raise api_error(exc, "Unable to analyze pod resource health")
 
 
 @app.get("/api/v1/health/resources")
 def pod_resource_config_analysis(namespace: str = None):
     try:
         return get_pod_resource_config_analysis(namespace)
-    except Exception:
-        logger.exception("Pod resource configuration analysis failed")
-        raise HTTPException(
-            status_code=503,
-            detail="Unable to analyze pod resource configurations"
-        )
+    except Exception as exc:
+        raise api_error(exc, "Unable to analyze pod resource configurations")
 
 
 @app.get("/api/v1/recommendations/resources")
 def resource_optimization_recommendations(namespace: str = None):
     try:
         return get_resource_optimization_recommendations(namespace)
-    except Exception:
-        logger.exception("Resource optimization analysis failed")
-        raise HTTPException(
-            status_code=503,
-            detail="Unable to generate resource recommendations"
-        )
+    except Exception as exc:
+        raise api_error(exc, "Unable to generate resource recommendations")

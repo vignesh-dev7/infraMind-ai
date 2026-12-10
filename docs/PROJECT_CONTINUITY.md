@@ -540,6 +540,18 @@ Status: Done 9 Dec 2026 (Phase 7 Steps 5, 6 and 8). Written by Claude.
 
 Checks: typecheck, lint, build pass; chat, list, messages, rename, clear, delete and 404-after-delete exercised against the running backend through the Vite proxy (answer in about 5 s). Not checked: visual review in a browser.
 
+## 4.26 Phase 7 Completion and Fixes
+
+Status: Done 10 Dec 2026. Written by Claude.
+
+- The assistant drawer is hidden on `/chat`; the open conversation, unsent text and a waiting question carry over.
+- `/chat` has a conversation switcher on narrow screens.
+- Each answer has a collapsed "Tools used" list (`features/chat/turns.ts`, `components/ToolsUsed.tsx`).
+- `main.py`: cluster endpoints are plain `def` (blocking client runs in the thread pool); errors map to 400, 401, 403, 404, 500 or 503 through `classify_tool_error`.
+- `pyyaml` added to `requirements.txt`.
+- Docker: `backend/Dockerfile`, `frontend/Dockerfile` and `nginx.conf`, Compose services under the `app` profile, `compose.minikube.yaml`. The backend port is not published.
+- Checks: typecheck, lint; tool error, conversation store and retrieval (10/10) tests. Both images built (clean `npm ci` from public npm); the stack served the app, API and one chat answer on port 3000 against Minikube, using a temporary admin kubeconfig. The read-only kubeconfig path has not been run.
+
 ---
 
 # 5. Current Repository Structure
@@ -784,7 +796,7 @@ Status: Completed (8 Dec 2026), one optional item left
 - [x] Duplicate import in `chat.py` removed.
 - [x] Empty `app/persistence/__init__.py` (8 Dec).
 - [x] Delete unused `app/llm/provider.py` (8 Dec).
-- [ ] Optional: use `classify_tool_error` in the REST endpoints in `main.py` (proper 401/403/503).
+- [x] Use `classify_tool_error` in the REST endpoints in `main.py` (10 Dec 2026).
 
 ## Phase 4: RAG Foundation
 
@@ -825,7 +837,7 @@ Status: Future
 
 ## Phase 7: Frontend and Docker Deployment
 
-Status: In progress (started 9 Dec 2026; estimate about 3 weeks). Claude writes the frontend code; the developer reviews each step. Steps 1–6 and 8 done 9 Dec 2026 (4.24, 4.25).
+Status: Built 10 Dec 2026; browser review (Step 7) pending (started 9 Dec 2026; estimate about 3 weeks). Claude writes the frontend code; the developer reviews each step. Steps 1–6 and 8 done 9 Dec 2026 (4.24, 4.25).
 
 Step order revised 9 Dec 2026 after adding the floating assistant (7.18):
 
@@ -837,9 +849,9 @@ Step order revised 9 Dec 2026 after adding the floating assistant (7.18):
 - [x] Step 6: Assistant drawer connected: send and receive, session switcher (search, grouped by date, rename, clear, delete), active session remembered.
 - [ ] Step 7: Dashboard "Ask" actions verified end to end (panel menus, Investigate on events, Explain on recommendations, Summarize health). Code done in Steps 5–6; needs a browser check.
 - [x] Step 8: Full-page `/chat` with permanent session list; drawer "expand" opens the same session.
-- [ ] Step 9: Tool visibility ("Tools used" panel from `include_tools=true`).
-- [ ] Step 10: Docker: `backend/Dockerfile`, `frontend/Dockerfile` (Node build → nginx) and `nginx.conf`, `.dockerignore` files, Compose services `backend` and `frontend` with health checks, volumes and ports (7.17); verify the full stack at `http://localhost:3000`. Resolve the npm registry question first (Section 12, item 17).
-- [ ] Step 11: README, Section 10 commands, architecture status updated; Phase 7 closed.
+- [x] Step 9: Tool visibility ("Tools used" panel from `include_tools=true`).
+- [x] Step 10: Docker: `backend/Dockerfile`, `frontend/Dockerfile` (Node build → nginx) and `nginx.conf`, `.dockerignore` files, Compose services `backend` and `frontend` with health checks, volumes and ports (7.17); verify the full stack at `http://localhost:3000`. Resolve the npm registry question first (Section 12, item 17).
+- [x] Step 11: README, Section 10 commands, architecture status updated; Phase 7 closed.
 
 ## Phase 8: Production Readiness
 
@@ -858,21 +870,13 @@ Status: Future
 
 # 9. Immediate Next Task
 
-Phase 5 is closed (verified 9 Dec 2026). Phase 7 (Section 8) is in progress: the dashboard and chat use live backend data.
+## 9.1 Close Phase 7: browser review
 
-## 9.1 Phase 7: browser review, then Steps 9–11
+From `frontend/`, `npm run dev` with the backend, Qdrant and Minikube running. Check: dashboard panels in light and dark; namespace filter and auto refresh; metrics-server disabled shows "unavailable"; backend stopped shows "could not be reached"; each "Ask" action; chat in the drawer and on `/chat`; "Tools used"; narrow window. Then run the Docker stack with the read-only kubeconfig (README, "Run with Docker").
 
-Steps 1–6 and 8 are done (4.23–4.25). To do, in order:
+## 9.2 Open decision
 
-1. Browser review (Step 7): from `frontend/`, `npm run dev`, open http://localhost:5173 with the backend, Qdrant and Minikube running. Check: dashboard panels in light and dark; namespace filter and auto refresh; metrics-server disabled (`minikube addons disable metrics-server`) shows "unavailable", not zeros; backend stopped shows "could not be reached"; each "Ask" action fills the drawer; send a question in the drawer and on `/chat`; rename, clear and delete a conversation; drawer "expand" opens the same session; narrow window.
-2. Step 9: "Tools used" panel. Load `/conversations/{id}/messages?include_tools=true` and show which tools each answer called (collapsed by default).
-3. Step 10: Docker (`backend/Dockerfile`, `frontend/Dockerfile` with nginx, `.dockerignore`, Compose services with health checks; nginx `/api` read timeout at least 120 s). First confirm Section 12 item 17 (clean `npm ci` from public npm) and fix item 18 (root-owned `node_modules`).
-4. Step 11: close Phase 7 (README, architecture status, this document).
-
-## 9.2 Open decisions
-
-- Repository visibility versus `knowledge/environment/` (Section 12, item 2).
-- Next phase after Phase 7: Phase 8 (production readiness: authentication first, since chat history has no owner yet) or controlled cluster actions (9.3). Phase 6 (multi-cluster) can follow either.
+Next phase: Phase 8 (authentication first, since chat history has no owner) or controlled cluster actions (9.3). Phase 6 can follow either.
 
 ## 9.3 Later List (after Phase 7)
 
@@ -881,13 +885,10 @@ Steps 1–6 and 8 are done (4.23–4.25). To do, in order:
 | Controlled cluster actions | Set image tag, restart deployment, delete pod. Proposed design: separate action tools behind `ACTIONS_ENABLED`; validation and server-side dry run; human approval for every action through LangGraph `interrupt()` and `POST /api/v1/chat/confirm`; `action_audit` table; `inframind-operator` RBAC role. Changes decision 7.2. Open questions: "service tag" = container image tag on a Deployment?; approval always required?; include scaling? About 1–1.5 weeks. The frontend will need an approve/reject dialog. |
 | Per-user permissions for actions | User login, then Kubernetes impersonation so cluster RBAC decides per user. Needs Phase 8 authentication. |
 | Streaming chat responses | `/api/v1/chat` waits for the full answer (10–30 s). The UI shows a timed progress indicator, not real progress. Server-sent events would stream tool steps and tokens. |
-| Conversation list on narrow screens | `/chat` hides its sidebar below the `md` breakpoint; the drawer's switcher works there. Add a list toggle on the page. |
 | Namespace filter for namespace metrics | `/api/v1/metrics/namespaces` has no `namespace` parameter; the dashboard panel always shows all namespaces. |
 | Phase 6: multi-cluster | Cluster registry, `cluster` parameter on tools, cluster selector in the UI, EKS/AKS/GKE tests. |
 | Phase 8: production readiness | Authentication, Postgres test, Kubernetes manifests, logging and monitoring, pytest, CI. |
 | Knowledge upload API | `POST /api/v1/knowledge/documents` (7.12), plus an upload page. |
-| REST error codes | Use `classify_tool_error` in `main.py` (Section 12, item 12). |
-| `pyyaml` in requirements | `app/rag/documents.py` imports `yaml`; it is only installed today as a dependency of another package. |
 | RAG result diversity | Group by `source` or MMR if answers feel narrow. |
 
 ---
@@ -1086,7 +1087,7 @@ Never commit `.env` or expose API keys. The default SQLite file is `backend/infr
 | # | Item | Details | Action |
 |---|---|---|---|
 | 1 | Gemini API key committed in the env template | A key was pushed in the template in commit `d9e4404`. | **Resolved 8 Dec 2026** (reported by the developer): key revoked, template value blanked. The old value remains in Git history, which is harmless once revoked. |
-| 2 | Environment documents are public | `knowledge/environment/` describes a real cluster (platform name, namespaces, workload names, versions) and is pushed to the public repository. | Decide: make the repository private, or remove the folder from git and add `knowledge/environment/` to `.gitignore` (ingestion still reads it from disk). |
+| 2 | Environment documents are public (**decided 10 Dec 2026: keep them in the repository**) | `knowledge/environment/` describes a real cluster (platform name, namespaces, workload names, versions) and is pushed to the public repository. | Decide: make the repository private, or remove the folder from git and add `knowledge/environment/` to `.gitignore` (ingestion still reads it from disk). |
 | 3 | Template content | Was missing several settings and had stray `(venv)` text. | **Resolved 8 Dec 2026**: `.env.example` lists every setting by area, with no secret values. |
 | 4 | Architecture knowledge documents were outdated | Written from an older snapshot (no RAG, wrong HTTP codes, error categories "not implemented"). | **Resolved 8 Dec 2026**: rewritten against the code; re-ingested 9 Dec 2026 (agent cites the corrected documents). |
 | 5 | Cleanup | Stray code in `app/persistence/__init__.py`, unused `app/llm/provider.py`. | **Resolved 8 Dec 2026**. |
@@ -1096,14 +1097,14 @@ Never commit `.env` or expose API keys. The default SQLite file is `backend/infr
 | 9 | Postgres path untested | Checkpointer and metadata store Postgres branches have not been run. | Phase 8. |
 | 10 | Two connections to one SQLite file | Checkpointer (sqlite3) and metadata store (SQLAlchemy) both write to `inframind.sqlite`; WAL and 30 s timeouts are set. | Acceptable for development. |
 | 11 | No services tool for the agent | | **Resolved 8 Dec 2026**: `services_tool` with endpoints (4.22). Verified against a cluster 9 Dec 2026. |
-| 12 | REST endpoints return generic 503 | `main.py` does not use `classify_tool_error`. | Optional hardening. |
+| 12 | REST endpoints return generic 503 | `main.py` does not use `classify_tool_error`. | **Resolved 10 Dec 2026**. |
 | 13 | Tests are standalone scripts | Root-level `test_*.py`. | Move to pytest under `tests/` (Phase 8). |
 | 14 | Concurrent requests on one session | Not handled specially. | Out of scope for now. |
 | 15 | README outdated | Project structure and setup steps do not mention persistence, RAG, `compose.yaml` or the env template. | **Resolved 9 Dec 2026**: README rewritten (stack, structure, setup, endpoints, knowledge base, configuration, tests, roadmap). |
 | 16 | Gemini 503 under high demand | `gemini-3.5-flash-lite` returned `503 UNAVAILABLE` during testing (8 Dec). Handled as HTTP 503. | Retry later or change `LLM_MODEL`; fallback model in Phase 8. |
-| 17 | Frontend lockfile pointed at a private npm registry | `frontend/package-lock.json` resolved packages from the npm registry configured on the development machine. On 9 Dec 2026 the lockfile in the working tree was regenerated against `registry.npmjs.org` (same versions) and committed with the Step 3–8 work; `package-lock.backup.json` (the old private-registry lockfile) was left untracked. | Before Step 10: confirm `npm ci` works on a clean machine with no private registry in `~/.npmrc`, then delete the backup. |
+| 17 | Frontend lockfile pointed at a private npm registry | `frontend/package-lock.json` resolved packages from the npm registry configured on the development machine. On 9 Dec 2026 the lockfile in the working tree was regenerated against `registry.npmjs.org` (same versions) and committed with the Step 3–8 work; `package-lock.backup.json` (the old private-registry lockfile) was left untracked. | **Resolved 10 Dec 2026**: `npm ci` succeeded in a clean container; the backup was moved out of the repository. |
 | 18 | `frontend/node_modules` and `frontend/dist` owned by root | `npm install` was run with sudo, so Vite cannot write `node_modules/.vite-temp` and `npm run build` fails with `EACCES`. `npm run dev` already running is unaffected. | `sudo chown -R $USER frontend/node_modules frontend/dist`; never run npm with sudo. |
-| 19 | Windows Node.js first on PATH in WSL | `~/.local/bin/node` links to `C:\Program Files\nodejs\node.exe` (v16), which shadows nvm's Node 22 in non-interactive shells. | Remove the link or put `~/.nvm/versions/node/v22.*/bin` first on PATH. |
+| 19 | Windows Node.js first on PATH in WSL | `~/.local/bin/node` links to `C:\Program Files\nodejs\node.exe` (v16), which shadows nvm's Node 22 in non-interactive shells. | **Resolved 10 Dec 2026**: link removed. |
 | 20 | Frontend not reviewed in a browser after Steps 3–8 | Verified by typecheck, lint, build and API calls only. | Section 9.1 item 1. |
 
 ---
@@ -1252,6 +1253,8 @@ Browser review of the dashboard and chat (9.1 item 1), then Step 9 (tools used) 
 | 9 Dec 2026 | Phase 7 Step 2: frontend scaffold, theme, app shell, design preview | Done; committed `393b698` |
 | 9 Dec 2026 | Phase 7 Steps 3–4: typed API client, dashboard on live data | Done; browser review pending |
 | 9 Dec 2026 | Phase 7 Steps 5, 6, 8: chat and conversation management in drawer and `/chat` | Done; browser review pending |
+| 10 Dec 2026 | Drawer behaviour on `/chat`, "Tools used", REST error codes, Docker deployment (4.26) | Done; browser review pending |
+| 10 Dec 2026 | Environment documents stay in the repository | Decided |
 
 Add a new entry whenever a meaningful development milestone is completed.
 
