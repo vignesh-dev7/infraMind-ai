@@ -3,9 +3,9 @@
 
 **Document Type:** Development Handover and Progress Tracker  
 **Project:** InfraMind AI  
-**Last Updated:** 9 December 2026  
-**Current Phase:** Phase 7: Frontend and Docker deployment (in progress)  
-**Current Status:** Active Development (Phase 7 Steps 1–6 and 8 done: dashboard and chat use live backend data; browser review, tool visibility and Docker remain, see 9.1)
+**Last Updated:** 10 December 2026  
+**Current Phase:** Phases 1–5 done; 6, 7 and 8 built except the items in Section 9  
+**Current Status:** Active development. Code is on `main`. Not yet done: full browser review, a real Kubernetes deployment, login through the host product.
 
 ---
 
@@ -50,7 +50,7 @@ Permanent design lives in `docs/INFRA_MIND_ARCHITECTURE.md`. Do not copy the arc
 
 **Kubernetes Integration:** Kubernetes Python Client
 
-**Database Layer:** Configurable via `DATABASE_URL` (SQLite in development, PostgreSQL planned for production)
+**Database Layer:** Configurable via `DATABASE_URL` (SQLite by default, PostgreSQL tested)
 
 **Conversation Persistence:** LangGraph checkpointer (SqliteSaver or PostgresSaver, selected by configuration)
 
@@ -60,7 +60,7 @@ Permanent design lives in `docs/INFRA_MIND_ARCHITECTURE.md`. Do not copy the arc
 
 **Embeddings:** Gemini `gemini-embedding-001`, 768 dimensions, behind a provider-independent factory
 
-**Future Frontend:** React
+**Frontend:** React, TypeScript, Vite, MUI (`frontend/`)
 
 **GitHub Repository (public):**
 
@@ -83,36 +83,36 @@ The knowledge base environment documents (`knowledge/environment/`) were collect
 
 Verify the actual current project path before executing commands.
 
-**Key Package Versions:**
+**Key Package Versions** (installed in `backend/venv`, 10 Dec 2026):
 
-| Package | Version | Verified |
-|---|---|---|
-| langgraph | 1.2.22 | 19 Nov 2026 |
-| langgraph-checkpoint-sqlite | 3.1.3 | 19 Nov 2026 |
-| sqlalchemy | >= 2.0 | 19 Nov 2026 |
-| qdrant/qdrant (Docker image) | v1.15.4 (pinned in `compose.yaml`) | 7 Dec 2026 |
-| qdrant-client | `>=1.15,<1.16` in `requirements.txt` (must stay within one minor version of the server; 1.20 printed a compatibility warning) | 8 Dec 2026 |
-| langchain-google-genai | expected 4.x (needed for `output_dimensionality`) | confirm with `pip show` |
-
-`SqliteSaver.delete_thread` availability: verified (`True`).
+| Package | Version |
+|---|---|
+| fastapi | 0.166.0 |
+| langgraph | 1.3.0 |
+| langgraph-checkpoint-sqlite / -postgres | 3.1.3 / 3.2.1 |
+| langchain / langchain-google-genai | 1.5.3 / 4.6.0 |
+| sqlalchemy | 2.1.10 |
+| psycopg | 3.3.10 |
+| qdrant-client | 1.15.1 (keep within one minor version of the server, `qdrant/qdrant:v1.15.4`) |
+| Node.js (frontend) | 22 |
 
 ---
 
 # 3. Current Development Summary
 
-Phases 1–5 are complete (verified 9 Dec 2026). The application can:
+The application can:
 
-1. Connect to a Kubernetes cluster (kubeconfig or in-cluster), with request timeouts.
-2. Retrieve cluster, node, namespace, pod, deployment, service (with endpoints) and event information, and pod logs.
-3. Retrieve resource metrics and analyze resource health.
-4. Generate resource recommendations with workload classification.
-5. Answer natural-language questions using Gemini through a LangGraph agent with 13 read-only Kubernetes tools and `knowledge_search_tool`.
-6. Combine live cluster data with runbooks from the knowledge base (Qdrant) and cite sources as `source > section`.
-7. Maintain and manage conversations (checkpointing, metadata, conversation API).
-8. Return tool failures (Kubernetes and knowledge base) to the LLM as structured errors instead of failing the request.
-9. Return HTTP 503 (not 500) when the LLM provider fails.
-10. Show a web dashboard built from live cluster data (health, nodes, pods, warning events, node and namespace usage, resource recommendations), with namespace filter, auto refresh and explicit "unavailable" states (4.24).
-11. Chat with the agent from the web UI, in a drawer on every page and on the full `/chat` page, with conversation list, search, rename, clear and delete (4.25).
+1. Connect to one or more Kubernetes clusters (one kubeconfig context each, or in-cluster), read-only, with timeouts.
+2. Report cluster, node, namespace, pod, deployment, service and event information, pod logs, metrics, resource health and recommendations.
+3. Answer questions with Gemini through a LangGraph agent with 13 Kubernetes tools and `knowledge_search_tool`, citing documents as `source > section`.
+4. Stream answers to the web app and show which tools were used.
+5. Keep and manage conversations in SQLite or PostgreSQL.
+6. Show a dashboard with a cluster selector, namespace filter, chat page, assistant drawer and knowledge base page.
+7. Accept runbook uploads when enabled (off by default).
+8. Run with Docker Compose or on Kubernetes, with health, readiness and Prometheus metrics.
+9. Be checked by offline pytest tests and a GitHub Actions workflow.
+
+It has no login. The decision is to use the host product's role-based login at real deployment (7.21).
 
 ---
 
@@ -134,8 +134,9 @@ Status: Implemented (timeouts added 7 Dec 2026)
 
 File: `app/tools/kubernetes/connection.py`
 
-- `KUBERNETES_CONNECTION_MODE`: `auto` (in-cluster, then kubeconfig), `kubeconfig`, `incluster`.
-- Clients are created once and cached (`lru_cache`): CoreV1Api, AppsV1Api, VersionApi, CustomObjectsApi. Restart the app after changing kubeconfig.
+- `KUBERNETES_CONNECTION_MODE`: `auto` (in-cluster when running in a pod, else kubeconfig), `kubeconfig`, `incluster`.
+- Each kubeconfig context is a cluster; `KUBERNETES_CLUSTERS` limits the list (4.27).
+- Clients are created once per cluster and cached (`lru_cache`): CoreV1Api, AppsV1Api, VersionApi, CustomObjectsApi. Restart the app after changing kubeconfig.
 - Every API object is wrapped by `_TimeoutApi`, which adds a default `_request_timeout=(connect, read)` to every call unless the caller passes one. No tool module needed changes.
 - `configuration.retries` limits urllib3 retries (default urllib3 behavior is 3 retries, which multiplied the connect timeout).
 - Settings are read inside `get_kubernetes_clients()`, not at import time, because `main.py` imports the tools before `.env` is loaded.
@@ -204,7 +205,6 @@ LLM_MAX_RETRIES=2
 - Only Gemini is implemented; `openai`, `anthropic` and `ollama` raise `NotImplementedError`.
 - `timeout` and `max_retries` are passed to `ChatGoogleGenerativeAI` (its default of 6 retries could hang a request for a long time during an outage).
 - `LLMProviderError` (`app/llm/errors.py`) is a provider-independent exception raised by the agent when the LLM call fails.
-- `app/llm/provider.py` is a legacy OpenAI loader that nothing imports. It is scheduled for removal (Section 12).
 
 ## 4.8 LangGraph Agent
 
@@ -223,7 +223,7 @@ Workflow: `process_query` (LLM with tools bound) → `tools_condition` → `tool
 
 - The graph is compiled with the checkpointer from `app/persistence/checkpoint.py`.
 - `process_query` wraps `llm.invoke` and raises `LLMProviderError` on any provider failure.
-- `ToolNode(KUBERNETES_TOOLS, handle_tool_errors=handle_tool_error)`: see 4.14.
+- `ToolNode(AGENT_TOOLS, handle_tool_errors=handle_tool_error)`: see 4.14 and 4.21.
 - The system prompt tells the model how to read structured tool errors (`"error": true`, `category`, `retryable`), never to present unavailable data as healthy or zero, and not to retry non-retryable errors.
 
 ## 4.9 Conversation Checkpointing
@@ -264,7 +264,7 @@ File: `app/api/chat.py`, endpoint `POST /api/v1/chat`
 
 ## 4.11 Configurable Database Layer
 
-Status: Implemented. SQLite verified; PostgreSQL path untested.
+Status: Implemented. SQLite and PostgreSQL both tested (4.28).
 
 File: `app/persistence/database.py`
 
@@ -290,7 +290,7 @@ conversations (
 
 Methods: `create`, `get`, `list_conversations`, `count`, `touch`, `rename`, `delete`. Default title `New conversation`; auto title from the first user message, truncated to 60 characters.
 
-Test: `test_conversation_store.py`.
+Test: `tests/test_conversation_store.py`.
 
 ## 4.13 Conversation Management API
 
@@ -339,7 +339,7 @@ Now every tool failure is returned to the LLM as a `ToolMessage` (`status="error
 - `classify_tool_error(exc)` builds the dict; for `ApiException` it uses the Kubernetes `message` from the JSON body, falling back to `reason`. No tracebacks, tokens or raw bodies are included.
 - `handle_tool_error(exc: Exception)` logs and returns JSON. The `Exception` annotation is required: ToolNode reads it to decide which exceptions the handler receives.
 
-Test: `test_tool_errors.py` (no cluster needed).
+Test: `tests/test_tool_errors.py` (no cluster needed).
 
 End-to-end checks (reported done by the developer, 7 Dec 2026): metrics-server disabled, cluster unreachable, invalid token, RBAC-denied ServiceAccount, follow-up message in the same session, and the Kubernetes timeout against an unreachable IP. The exact outputs were not recorded here.
 
@@ -556,7 +556,7 @@ Status: Done 10 Dec 2026. Written by Claude.
 
 Status: Done 10 Dec 2026. Written by Claude.
 
-- pytest tests in `backend/tests/` (offline); `test_tool_errors.py` and `test_conversation_store.py` moved there. The live-service scripts stay in `backend/`. CI in `.github/workflows/ci.yml` (not yet run on GitHub).
+- pytest tests in `backend/tests/` (offline); `test_tool_errors.py` and `test_conversation_store.py` moved there. The live-service scripts stay in `backend/`. CI in `.github/workflows/ci.yml`.
 - `POST /api/v1/chat/stream` (server-sent events). The agent runs on its own thread, so a dropped connection cannot leave a half-finished run in the history. The UI shows the running tool and the text as it arrives.
 - Multi-cluster: one kubeconfig context per cluster, chosen per request with `?cluster=`; `KUBERNETES_CLUSTERS` limits the list. The choice is a context variable in `connection.py`, so tools take no cluster argument. Top-bar selector in the UI.
 - Checks: 26 pytest tests; typecheck, lint, build; against Minikube plus one unreachable context, the API and streamed chat used the selected cluster. Not checked: browser review, two real clusters, EKS/AKS/GKE.
@@ -576,98 +576,56 @@ Status: Done 10 Dec 2026. Written by Claude.
 
 # 5. Current Repository Structure
 
-As of 9 Dec 2026 (Phase 7 Step 1: backend moved into `backend/`; contents unchanged since 8 Dec):
-
 ```text
 infraMind-ai/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py                       (REST endpoints, routers registered)
-│   │   ├── api/
-│   │   │   ├── chat.py                   (503 on LLMProviderError)
-│   │   │   └── conversations.py
-│   │   ├── agents/
-│   │   │   ├── graph.py                  (AGENT_TOOLS, knowledge prompt rules)
-│   │   │   └── state.py
-│   │   ├── llm/
-│   │   │   ├── config.py                 (timeout, retries)
-│   │   │   ├── errors.py
-│   │   │   └── factory.py
-│   │   ├── persistence/
-│   │   │   ├── __init__.py               (empty)
-│   │   │   ├── database.py
-│   │   │   ├── checkpoint.py
-│   │   │   └── conversation_store.py
-│   │   ├── rag/
-│   │   │   ├── __init__.py
-│   │   │   ├── config.py                 (+ MIN_SCORE)
-│   │   │   ├── embeddings.py
-│   │   │   ├── documents.py              (load and chunk)
-│   │   │   ├── vector_store.py           (Qdrant client, collection)
-│   │   │   ├── ingest.py                 (python -m app.rag.ingest)
-│   │   │   └── retriever.py              (search_knowledge)
-│   │   └── tools/
-│   │       ├── knowledge/
-│   │       │   └── ai_tools.py           (knowledge_search_tool)
-│   │       └── kubernetes/
-│   │           ├── ai_tools.py           (13 tools, + services_tool)
-│   │           ├── connection.py         (timeouts, retries)
-│   │           ├── errors.py
-│   │           ├── metrics.py            (_list_metrics, MetricsUnavailableError)
-│   │           ├── services.py           (+ endpoints summary)
-│   │           ├── cluster.py, nodes.py, namespaces.py, pods.py,
-│   │           └── deployments.py, events.py
-│   ├── knowledge/                        (runbooks/, environment/, architecture/)
-│   ├── knowledge-tools/
-│   ├── .env.example                      (complete template, no secret values)
-│   ├── requirements.txt                  (qdrant-client pinned)
-│   ├── test_connection.py
-│   ├── test_metrics.py
-│   ├── test_node_metrics.py
-│   ├── test_conversation_store.py
-│   ├── test_tool_errors.py
-│   ├── test_qdrant_connection.py
-│   ├── test_embeddings.py
-│   ├── test_retrieval.py
-│   └── test_knowledge_tool.py
-├── frontend/                         (React app: live dashboard and chat; see 4.23–4.25)
-├── docs/
-│   ├── INFRA_MIND_ARCHITECTURE.md
-│   └── PROJECT_CONTINUITY.md
-├── compose.yaml
-├── README.md
-└── .gitignore                        (+ node_modules/, dist/)
+│   │   ├── main.py              REST endpoints, error mapping, readiness, metrics
+│   │   ├── observability.py     request log and Prometheus metrics
+│   │   ├── api/                 chat.py (plain and streamed), conversations.py, knowledge.py
+│   │   ├── agents/              graph.py, state.py
+│   │   ├── llm/                 config.py, factory.py, errors.py
+│   │   ├── persistence/         database.py, checkpoint.py, conversation_store.py
+│   │   ├── rag/                 config, documents, embeddings, vector_store, ingest, retriever
+│   │   └── tools/               kubernetes/ (connection.py holds cluster selection), knowledge/
+│   ├── knowledge/               runbooks/, environment/, architecture/
+│   ├── knowledge-tools/         read-only RBAC and kubeconfig, snapshot and format check
+│   ├── tests/                   offline pytest tests
+│   ├── test_*.py                scripts that need live services
+│   ├── Dockerfile, requirements.txt, requirements-dev.txt, pytest.ini, .env.example
+├── frontend/
+│   ├── src/                     api/, app/, components/, theme/, features/ (dashboard,
+│   │                            chat, assistant, clusters, knowledge)
+│   └── Dockerfile, nginx.conf, package.json
+├── deploy/kubernetes/           kustomize files
+├── docs/                        architecture, continuity, DEPLOYMENT.md
+├── .github/workflows/ci.yml
+├── compose.yaml, compose.minikube.yaml
+└── README.md
 ```
-
-`app/llm/provider.py` (legacy, unused) was deleted on 8 Dec 2026.
 
 ---
 
 # 6. Existing API Endpoints
 
+All `/api/v1` endpoints accept `?cluster=<context>`.
+
 | Endpoint | Purpose |
 |---|---|
-| `/` | Root |
-| `/api/v1/health` | Application health |
-| `/api/v1/cluster/health` | Kubernetes cluster health |
-| `/api/v1/nodes` | List nodes |
-| `/api/v1/namespaces` | List namespaces |
-| `/api/v1/pods` | List pods |
-| `/api/v1/pods/{namespace}/{pod_name}/logs` | Retrieve pod logs |
-| `/api/v1/deployments` | List deployments |
-| `/api/v1/events` | Retrieve Kubernetes events |
-| `/api/v1/services` | List services (without endpoints; the agent's `services_tool` adds them) |
-| `/api/v1/metrics/nodes` | Node metrics |
-| `/api/v1/metrics/pods` | Pod metrics |
-| `/api/v1/metrics/namespaces` | Namespace metrics |
-| `/api/v1/health/nodes` | Node health |
-| `/api/v1/health/pods` | Pod health |
-| `/api/v1/health/resources` | Resource health |
-| `/api/v1/recommendations/resources` | Resource recommendations |
-| `/api/v1/chat` | AI chat |
-| `/api/v1/conversations...` | Conversation management (see 4.13) |
+| `/`, `/api/v1/health` | Status and liveness |
+| `/api/v1/ready` | Readiness: database, Qdrant, cluster |
+| `/metrics` | Prometheus metrics (not published by the web proxy) |
+| `/api/v1/clusters` | Configured clusters and the default |
+| `/api/v1/cluster/health`, `/nodes`, `/namespaces`, `/pods`, `/deployments`, `/events`, `/services` | Cluster reads |
+| `/api/v1/pods/{namespace}/{pod_name}/logs` | Pod logs |
+| `/api/v1/metrics/nodes`, `/pods`, `/namespaces` | Metrics (`namespaces` takes `?namespace=`) |
+| `/api/v1/health/nodes`, `/pods`, `/resources` | Resource health |
+| `/api/v1/recommendations/resources` | Recommendations |
+| `POST /api/v1/chat`, `POST /api/v1/chat/stream` | AI chat; the second sends server-sent events |
+| `/api/v1/conversations...` | Conversation management (4.13) |
+| `GET`, `POST /api/v1/knowledge/documents` | List and upload documents (upload off by default) |
 
-The REST endpoints still return a generic 503 for any Kubernetes failure; they do not use `classify_tool_error` yet.
+Failed cluster reads return 400, 401, 403, 404, 500 or 503 according to the error category.
 
 ---
 
@@ -679,7 +637,7 @@ The application must work with different Kubernetes environments. Do not introdu
 
 ## 7.2 Read-only Operations
 
-Kubernetes integration is read-only. Do not introduce cluster-changing operations without a separate security design.
+Kubernetes integration is read-only. Do not introduce cluster-changing operations without a separate security design. Cluster actions also wait for login (7.21).
 
 ## 7.3 RAG and Conversation Persistence Are Different
 
@@ -737,7 +695,7 @@ Implement one module at a time: understand, inspect, agree on the design, implem
 ## 7.12 Knowledge Base Format and Upload Path (decided 7 Dec 2026)
 
 - Phase 4: documents are Markdown files in `knowledge/`, ingested by a script; re-running it is idempotent (stable chunk IDs).
-- Later: an upload API (`POST /api/v1/knowledge/documents`) reusing the same chunk → embed → store code.
+- Upload API built 10 Dec 2026 (4.28): uploads live in a separate folder, cannot replace shipped documents, and are off by default.
 
 ## 7.13 Secrets and Configuration Templates (decided 7 Dec 2026)
 
@@ -765,7 +723,7 @@ Implement one module at a time: understand, inspect, agree on the design, implem
 
 ## 7.17 Docker Deployment (decided 9 Dec 2026)
 
-- Services on one Compose network: `frontend` (nginx, container 8080, host 3000), `backend` (uvicorn, container 8000, host `127.0.0.1:8000` optional), `qdrant` (localhost only).
+- Services on one Compose network: `frontend` (nginx, container 8080, host 3000), `backend` (uvicorn, container 8000, not published on the host), `qdrant` (localhost only).
 - nginx serves the built app and proxies `/api/` to `http://backend:8000` with a read timeout of at least 120 s (chat waits for the full answer).
 - Backend: `python:3.12-slim`, non-root, one uvicorn worker, no `--reload`; `env_file: backend/.env`; Compose overrides `QDRANT_URL=http://qdrant:6333`; `DATABASE_URL` on a `/data` volume.
 - Kubernetes access from the container through a read-only mounted, self-contained kubeconfig (`make-readonly-kubeconfig.sh`), `KUBERNETES_CONNECTION_MODE=kubeconfig`. A plain Minikube kubeconfig (127.0.0.1, files under `~/.minikube`) does not work inside a container unchanged.
@@ -783,293 +741,110 @@ Implement one module at a time: understand, inspect, agree on the design, implem
 
 ---
 
+## 7.19 Streamed Chat Runs Independently of the Connection (decided 10 Dec 2026)
+
+The agent runs on its own thread and the HTTP response only reads from a queue, so closing the browser cannot leave a tool call without a result in the history.
+
+## 7.20 Cluster Selection Is Per Request (decided 10 Dec 2026)
+
+The cluster is a context variable set from `?cluster=`, so tools need no cluster argument. Conversations are not tied to a cluster.
+
+## 7.21 Login Comes From the Host Product (decided 10 Dec 2026)
+
+InfraMind builds no user accounts. At real deployment it will verify the identity from the existing product (token, gateway headers or session check, to be chosen), store an owner on each conversation and map roles to permissions. Until then it must not be exposed to untrusted users.
+
+---
+
 # 8. Current Development Roadmap
 
-## Phase 1: Kubernetes Integration
-
-Status: Completed
-
-## Phase 2: AI Agent Integration
-
-Status: Completed
-
-## Phase 3: Conversation Management
-
-Status: Completed
-
-- [x] Configurable database layer and checkpointer factory.
-- [x] Conversation metadata store plus test.
-- [x] Conversation Management API, router registered in `main.py`.
-- [x] Chat integration with `conversation_store.touch()`.
-- [x] `sqlalchemy>=2.0` in `requirements.txt`.
-- [x] Update `INFRA_MIND_ARCHITECTURE.md` Section 17 table (9 Dec 2026).
-
-## Phase 3.5: Hardening
-
-Status: Completed (8 Dec 2026), one optional item left
-
-- [x] Structured tool error handling (`errors.py`, ToolNode handler, system prompt).
-- [x] `MetricsUnavailableError` for metrics API 404/503.
-- [x] Unit test `test_tool_errors.py` and end-to-end failure tests.
-- [x] Kubernetes request timeouts and limited retries.
-- [x] LLM timeout, retries and HTTP 503 on provider failure.
-- [x] Duplicate import in `chat.py` removed.
-- [x] Empty `app/persistence/__init__.py` (8 Dec).
-- [x] Delete unused `app/llm/provider.py` (8 Dec).
-- [x] Use `classify_tool_error` in the REST endpoints in `main.py` (10 Dec 2026).
-
-## Phase 4: RAG Foundation
-
-Status: Completed (8 Dec 2026)
-
-- [x] Step 1: Qdrant in Docker Compose, `qdrant-client`, connection test.
-- [x] Step 2: RAG config and embedding factory (`gemini-embedding-001`, 768 dimensions), embedding test.
-- [x] Step 3: initial knowledge base (11 runbooks, 3 environment, 3 architecture documents) and `knowledge-tools/`.
-- [x] Step 3 follow-up: architecture documents corrected (8 Dec).
-- [x] Step 4: chunking and ingestion (`documents.py`, `vector_store.py`, `ingest.py`), commit `5694e85`.
-- [x] Step 4 verification: T1–T7 passed (4.18, 9 Dec 2026).
-- [x] Step 5: retriever `app/rag/retriever.py` (4.19).
-- [x] Step 6: retrieval test `test_retrieval.py`, 10/10 (4.19).
-
-## Phase 5: RAG + Agent Integration
-
-Status: Core completed (8 Dec 2026)
-
-- [x] Retrieval component `knowledge_search_tool` (4.20).
-- [x] Integrated into LangGraph (`AGENT_TOOLS`) (4.21).
-- [x] Retrieved context provided to the LLM as tool results.
-- [x] Combine RAG results with live Kubernetes data (prompt rules: live data first, live data wins).
-- [x] Source references (`source > section`).
-- [x] Missing or irrelevant results (`RAG_MIN_SCORE`, `found: 0`).
-- [x] Troubleshooting workflows tested end to end (developer, 8 Dec).
-- [x] `services_tool` with endpoints (4.22), verified against a cluster 9 Dec 2026.
-- [ ] Optional: diversify results across documents (group by `source` or MMR) if answers feel narrow.
-- [ ] Optional: knowledge upload API `POST /api/v1/knowledge/documents` (7.12).
-
-## Phase 6: Multi-Cluster and Provider Support
-
-Status: Future
-
-- [x] Cluster selection from kubeconfig contexts (10 Dec 2026, 4.27).
-- [ ] Cluster-specific authentication configuration.
-- [ ] Evaluate EKS, AKS, GKE; test on-premises Kubernetes (a K3s cluster is already used for the environment documents).
-- [ ] Cluster access authorization.
-
-## Phase 7: Frontend and Docker Deployment
-
-Status: Built 10 Dec 2026; browser review (Step 7) pending (started 9 Dec 2026; estimate about 3 weeks). Claude writes the frontend code; the developer reviews each step. Steps 1–6 and 8 done 9 Dec 2026 (4.24, 4.25).
-
-Step order revised 9 Dec 2026 after adding the floating assistant (7.18):
-
-- [x] Step 1: Restructure into `backend/` (7.15). Done 9 Dec 2026, committed by the developer (`01237db`).
-- [x] Step 2: Scaffold, theme and app shell for design review. Done 9 Dec 2026 (see 4.23). Dashboard and drawer use clearly labelled sample data; chat is not connected.
-- [x] Step 3: Typed API client (`src/api/`: chat, conversations, cluster endpoints), `ApiError` with status and retryable flag (503 → retry message).
-- [x] Step 4: Dashboard on live data: replace `preview/sampleData.ts` with TanStack Query hooks; namespace filter and auto refresh wired; per-panel loading, empty and unavailable states (metrics-server down → "unavailable", never zero).
-- [x] Step 5: Chat components: message list, Markdown answers with Sources, loading and error states.
-- [x] Step 6: Assistant drawer connected: send and receive, session switcher (search, grouped by date, rename, clear, delete), active session remembered.
-- [ ] Step 7: Dashboard "Ask" actions verified end to end (panel menus, Investigate on events, Explain on recommendations, Summarize health). Code done in Steps 5–6; needs a browser check.
-- [x] Step 8: Full-page `/chat` with permanent session list; drawer "expand" opens the same session.
-- [x] Step 9: Tool visibility ("Tools used" panel from `include_tools=true`).
-- [x] Step 10: Docker: `backend/Dockerfile`, `frontend/Dockerfile` (Node build → nginx) and `nginx.conf`, `.dockerignore` files, Compose services `backend` and `frontend` with health checks, volumes and ports (7.17); verify the full stack at `http://localhost:3000`. Resolve the npm registry question first (Section 12, item 17).
-- [x] Step 11: README, Section 10 commands, architecture status updated; Phase 7 closed.
-
-## Phase 8: Production Readiness
-
-Status: Future
-
-- [ ] Authentication, authorization, session ownership (owner field on `conversations`).
-- [x] Test the PostgreSQL backend.
-- [x] Postgres service in `compose.yaml` (Docker packaging of backend and frontend moved to Phase 7).
-- [x] Kubernetes deployment manifests, ServiceAccount and RBAC (start from `knowledge-tools/inframind-readonly-rbac.yaml`).
-- [x] Logging and monitoring.
-- [x] Automated offline tests with pytest and CI (10 Dec 2026). Live-service scripts are still standalone.
-- [x] Deployment documentation; update README.
-- [ ] zMan integration evaluation.
+| Phase | Status |
+|---|---|
+| 1. Kubernetes integration | Completed |
+| 2. AI agent | Completed |
+| 3. Conversation management | Completed |
+| 3.5 Hardening | Completed |
+| 4. RAG foundation | Completed |
+| 5. RAG and agent integration | Completed |
+| 6. Multi-cluster and providers | Cluster selection done (4.27). Not tested with two real clusters, EKS, AKS or GKE; no per-cluster access control |
+| 7. Frontend and Docker | Built (4.23–4.28). Full browser review pending |
+| 8. Production readiness | pytest, CI, PostgreSQL, Kubernetes files, logging, metrics and deployment guide done. Login pending (7.21) |
 
 ---
 
 # 9. Immediate Next Task
 
-## 9.1 Close Phase 7: browser review
+## 9.1 Verify what is built
 
-From `frontend/`, `npm run dev` with the backend, Qdrant and Minikube running. Check: dashboard panels in light and dark; namespace filter and auto refresh; metrics-server disabled shows "unavailable"; backend stopped shows "could not be reached"; each "Ask" action; chat in the drawer and on `/chat`; "Tools used"; narrow window. Then run the Docker stack with the read-only kubeconfig (README, "Run with Docker").
+1. GitHub Actions: confirm the CI run on `main` is green (not checked from the development session).
+2. Browser review: dashboard in light and dark; namespace filter and auto refresh; metrics-server disabled; backend stopped; "Ask" actions; streamed answer and "Tools used" in the drawer and on `/chat`; Knowledge page; narrow window.
+3. Deploy `deploy/kubernetes/` to a cluster (`docs/DEPLOYMENT.md`).
+4. Try the Docker stack with the read-only kubeconfig, and with the `postgres` profile.
+5. Upload one runbook with upload enabled.
 
-## 9.2 Open decision
+## 9.2 Before real deployment
 
-Next phase: Phase 8 (authentication first, since chat history has no owner) or controlled cluster actions (9.3). Phase 6 can follow either.
+Connect the host product's login (7.21). Needed from the product: how sessions work, whether InfraMind is embedded or linked, and which roles exist.
 
-## 9.3 Later List (after Phase 7)
+## 9.3 Later List
 
 | Item | Notes |
 |---|---|
-| Controlled cluster actions | Set image tag, restart deployment, delete pod. Proposed design: separate action tools behind `ACTIONS_ENABLED`; validation and server-side dry run; human approval for every action through LangGraph `interrupt()` and `POST /api/v1/chat/confirm`; `action_audit` table; `inframind-operator` RBAC role. Changes decision 7.2. Open questions: "service tag" = container image tag on a Deployment?; approval always required?; include scaling? About 1–1.5 weeks. The frontend will need an approve/reject dialog. |
-| Per-user permissions for actions | User login, then Kubernetes impersonation so cluster RBAC decides per user. Needs Phase 8 authentication. |
-| Phase 6: multi-cluster | Cluster registry, `cluster` parameter on tools, cluster selector in the UI, EKS/AKS/GKE tests. |
-| Phase 8: production readiness | Authentication, Postgres test, Kubernetes manifests, logging and monitoring, pytest, CI. |
+| Controlled cluster actions | Set image tag, restart deployment, delete pod. Proposed design: separate action tools behind `ACTIONS_ENABLED`; validation and server-side dry run; human approval through LangGraph `interrupt()` and `POST /api/v1/chat/confirm`; `action_audit` table; `inframind-operator` RBAC role. Changes 7.2. Needs login first. |
+| Per-user cluster permissions | Kubernetes impersonation so cluster RBAC decides per user. Needs login. |
+| Cluster access control and comparison | Limit clusters by role; compare clusters in one question. |
+| Delete uploaded documents | Today: remove the file and run ingestion. |
+| LLM fallback model | For provider outages. |
 | RAG result diversity | Group by `source` or MMR if answers feel narrow. |
+| Other LLM providers | `openai`, `anthropic`, `ollama` still raise `NotImplementedError`. |
 
 ---
 
 # 10. Known Environment and Commands
 
-Since Phase 7 Step 1 (9 Dec 2026) the backend lives in `backend/`. Run all Python commands below from `backend/` with `backend/venv` active. Run `docker compose` commands from the repository root.
+Run Python commands from `backend/` with `backend/venv` active, and `docker compose` commands from the repository root.
 
-## Activate Virtual Environment
-
-```bash
-cd backend
-source venv/bin/activate
-```
-
-New machine or after the move (a moved venv breaks because it stores absolute paths):
+## First time on a machine
 
 ```bash
-cd backend
-python3 -m venv venv
-source venv/bin/activate
-python -m pip install -r requirements.txt
+cd backend && python3 -m venv venv && source venv/bin/activate && pip install -r requirements-dev.txt
+cp .env.example .env      # then fill in secrets
+cd ../frontend && npm install
 ```
 
-## Start Services
+## Development
 
 ```bash
 minikube start
-```
-
-```bash
-docker compose up -d        # from the repository root
-```
-
-```bash
+docker compose up -d                       # Qdrant
+python -m app.rag.ingest                   # from backend/
 python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+npm run dev                                # from frontend/, http://localhost:5173
 ```
 
-Swagger: `http://127.0.0.1:8000/docs`. Qdrant dashboard: `http://localhost:6333/dashboard`.
-
-## Frontend (development)
-
-Requires Node.js 22 (`node -v`). Run from `frontend/`.
-
-First time on a machine (or after `package.json` changes):
+## Full stack in Docker (Minikube)
 
 ```bash
-cd frontend
-npm install
+FRONTEND_BIND=0.0.0.0 docker compose -f compose.yaml -f compose.minikube.yaml --profile app up -d --build
+docker compose --profile app stop          # stop; "down" also removes containers
 ```
 
-`package-lock.json` resolves packages from the private npm registry configured on the development machine. On another machine `npm install` works only if that machine's `~/.npmrc` has the same registry access (Section 12, item 17).
+Needs `deploy/kubeconfig` (README, "Run with Docker"). `FRONTEND_BIND=0.0.0.0` is needed to open it from Windows when using WSL in NAT mode. Web app: http://localhost:3000.
 
-Start the dev server:
-
-```bash
-npm run dev
-```
-
-- Same machine: http://localhost:5173
-- From another computer: http://<machine-ip>:5173 (the dev server listens on all interfaces; port 5173 must be open in the firewall).
-- `/api` is forwarded to the backend at `http://localhost:8000`. If the backend runs elsewhere:
+## Tests and checks
 
 ```bash
-INFRAMIND_API_URL=http://<backend-ip>:8000 npm run dev
-```
-
-- The backend is not needed while the dashboard shows sample data (Phase 7 Step 2); from Step 3 start it first (Start Services above).
-
-Other scripts:
-
-| Task | Command |
-|---|---|
-| Production build (`dist/`) | `npm run build` |
-| Serve the build locally (port 4173) | `npm run preview` |
-| Type check | `npm run typecheck` |
-| Lint | `npm run lint` |
-| Format / check formatting | `npm run format` / `npm run format:check` |
-
-`node_modules/` and `dist/` are git-ignored. Stop the dev server with Ctrl+C.
-
-## Qdrant (Docker Compose)
-
-| Task | Command |
-|---|---|
-| Status | `docker compose ps` |
-| Logs | `docker compose logs -f qdrant` |
-| Stop, keep data | `docker compose down` |
-| Stop and delete all vectors | `docker compose down -v` (rebuild with ingestion) |
-| Upgrade | change the tag in `compose.yaml`, then `docker compose up -d` |
-
-## Knowledge Ingestion
-
-```bash
-python -m app.rag.ingest --dry-run
-```
-
-```bash
-python -m app.rag.ingest
-```
-
-Point count:
-
-```bash
-curl -s http://localhost:6333/collections/inframind_knowledge | python3 -m json.tool | grep points_count
-```
-
-## Run Tests
-
-```bash
-python -m pytest
-```
-
-```bash
-python test_qdrant_connection.py
-```
-
-```bash
-python test_embeddings.py
-```
-
-```bash
-python test_retrieval.py
-```
-
-```bash
-python test_knowledge_tool.py
-```
-
-```bash
+python -m pytest                           # offline, from backend/
+python test_retrieval.py                   # also test_qdrant_connection, test_embeddings, test_knowledge_tool
 python knowledge-tools/check_kb.py knowledge
+npm run lint && npm run format:check && npm run build     # from frontend/
 ```
 
-## Configuration
+## Notes
 
-New machine (in `backend/`):
-
-```bash
-cp .env.example .env
-```
-
-Then fill in secrets. Settings by area:
-
-| Area | Variables |
-|---|---|
-| LLM | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OLLAMA_BASE_URL` |
-| Persistence | `DATABASE_URL`, `DB_POOL_MAX_SIZE` |
-| Kubernetes | `KUBERNETES_CONNECTION_MODE`, `KUBERNETES_CONNECT_TIMEOUT`, `KUBERNETES_READ_TIMEOUT`, `KUBERNETES_MAX_RETRIES` (`KUBECONFIG` is read by the Kubernetes client) |
-| Qdrant | `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_COLLECTION`, `QDRANT_TIMEOUT_SECONDS` |
-| Embeddings and RAG | `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, `KNOWLEDGE_DIR`, `RAG_CHUNK_SIZE`, `RAG_CHUNK_OVERLAP`, `RAG_TOP_K`, `RAG_MIN_SCORE` |
-
-PostgreSQL extra dependencies (only when using Postgres):
-
-```bash
-pip install langgraph-checkpoint-postgres "psycopg[binary]" psycopg-pool
-```
-
-Inspect SQLite tables (the sqlite3 CLI is not installed):
-
-```bash
-python -c "import sqlite3; c=sqlite3.connect('inframind.sqlite'); print([r[0] for r in c.execute(\"SELECT name FROM sqlite_master WHERE type='table'\")])"
-```
-
-Never commit `.env` or expose API keys. The default SQLite file is `backend/inframind.sqlite`.
+- Settings are listed in `backend/.env.example` and README Section 10.
+- Never commit `.env` or kubeconfig files. The default SQLite file is `backend/inframind.sqlite`.
+- The development session has no GitHub login: the developer pushes from their own terminal.
+- Claude in Chrome has not been connected, so UI work is not seen by the assistant.
 
 ---
 
@@ -1107,18 +882,22 @@ Never commit `.env` or expose API keys. The default SQLite file is `backend/infr
 | 6 | Stale comment in `compose.yaml` | Mentioned a `docker run` volume that never existed. | **Resolved 8 Dec 2026**. |
 | 7 | Sessions from before tool error handling | Sessions where a tool failed before 7 Dec may contain a tool call without a result. | Clear them with `DELETE /api/v1/conversations/{id}/messages`. |
 | 8 | Old sessions have no metadata | Sessions created before metadata existed return 404 on conversation endpoints until chat touches them. | None needed. |
-| 9 | Postgres path untested | Checkpointer and metadata store Postgres branches have not been run. | Phase 8. |
+| 9 | Postgres path untested | | **Resolved 10 Dec 2026**: tests pass against PostgreSQL 17, and CI runs them. |
 | 10 | Two connections to one SQLite file | Checkpointer (sqlite3) and metadata store (SQLAlchemy) both write to `inframind.sqlite`; WAL and 30 s timeouts are set. | Acceptable for development. |
 | 11 | No services tool for the agent | | **Resolved 8 Dec 2026**: `services_tool` with endpoints (4.22). Verified against a cluster 9 Dec 2026. |
 | 12 | REST endpoints return generic 503 | `main.py` does not use `classify_tool_error`. | **Resolved 10 Dec 2026**. |
-| 13 | Tests are standalone scripts | Root-level `test_*.py`. | Move to pytest under `tests/` (Phase 8). |
+| 13 | Tests are standalone scripts | | **Partly resolved 10 Dec 2026**: offline tests in `backend/tests/`; live-service scripts remain. |
 | 14 | Concurrent requests on one session | Not handled specially. | Out of scope for now. |
 | 15 | README outdated | Project structure and setup steps do not mention persistence, RAG, `compose.yaml` or the env template. | **Resolved 9 Dec 2026**: README rewritten (stack, structure, setup, endpoints, knowledge base, configuration, tests, roadmap). |
 | 16 | Gemini 503 under high demand | `gemini-3.5-flash-lite` returned `503 UNAVAILABLE` during testing (8 Dec). Handled as HTTP 503. | Retry later or change `LLM_MODEL`; fallback model in Phase 8. |
 | 17 | Frontend lockfile pointed at a private npm registry | `frontend/package-lock.json` resolved packages from the npm registry configured on the development machine. On 9 Dec 2026 the lockfile in the working tree was regenerated against `registry.npmjs.org` (same versions) and committed with the Step 3–8 work; `package-lock.backup.json` (the old private-registry lockfile) was left untracked. | **Resolved 10 Dec 2026**: `npm ci` succeeded in a clean container; the backup was moved out of the repository. |
-| 18 | `frontend/node_modules` and `frontend/dist` owned by root | `npm install` was run with sudo, so Vite cannot write `node_modules/.vite-temp` and `npm run build` fails with `EACCES`. `npm run dev` already running is unaffected. | `sudo chown -R $USER frontend/node_modules frontend/dist`; never run npm with sudo. |
+| 18 | `frontend/node_modules` and `frontend/dist` were owned by root | `npm` had been run with sudo. | **Resolved 10 Dec 2026**. Never run npm with sudo. |
 | 19 | Windows Node.js first on PATH in WSL | `~/.local/bin/node` links to `C:\Program Files\nodejs\node.exe` (v16), which shadows nvm's Node 22 in non-interactive shells. | **Resolved 10 Dec 2026**: link removed. |
-| 20 | Frontend not reviewed in a browser after Steps 3–8 | Verified by typecheck, lint, build and API calls only. | Section 9.1 item 1. |
+| 20 | Frontend not fully reviewed in a browser | Verified by typecheck, lint, build and API calls; the developer confirmed the drawer fix and that the Docker app opens. | Section 9.1. |
+| 21 | No login | Anyone who reaches InfraMind can read and delete conversations and, if enabled, upload documents. | 7.21. |
+| 22 | WSL NAT mode and Docker | A port published on `127.0.0.1` did not open from Windows. | `FRONTEND_BIND=0.0.0.0`. |
+| 23 | Read-only kubeconfig token expires | 24 h by default; cluster data then fails in Docker. | Run `make-readonly-kubeconfig.sh` again. |
+| 24 | Kubernetes files never applied | Validated with a client dry run only. | 9.1. |
 
 ---
 
@@ -1126,108 +905,41 @@ Never commit `.env` or expose API keys. The default SQLite file is `backend/infr
 
 | Area | Status |
 |---|---|
-| FastAPI backend | Completed |
-| Kubernetes integration | Completed (timeouts added) |
-| Kubernetes tools (13, read-only) | Completed; `services_tool` verified 9 Dec |
-| Metrics and resource analysis | Completed |
-| LangGraph agent | Completed |
-| Gemini integration | Completed (timeout, retries, 503 on failure) |
-| Conversation checkpointing | Completed (SQLite) |
-| Configurable database layer | Implemented; Postgres untested |
-| Conversation metadata and management API | Completed |
-| Tool error handling | Completed (Kubernetes and knowledge tools) |
-| Qdrant (Docker Compose) | Completed |
-| Embedding factory | Completed |
-| Knowledge base | Completed; corrected documents re-ingested 9 Dec |
-| Ingestion | Completed; T1–T7 passed |
-| Retriever | Completed (10/10) |
-| RAG + agent integration | Core completed |
-| React frontend (MUI, MUI X Charts) | In progress: live dashboard and chat done (Steps 1–6, 8); browser review, tool visibility pending |
-| Docker deployment (backend, frontend, Qdrant) | Planned, Phase 7 Step 10 |
-| Multi-cluster support | Future |
-| Production deployment | Future |
+| FastAPI backend, Kubernetes integration, 13 tools, metrics and recommendations | Completed |
+| LangGraph agent, Gemini, structured tool errors | Completed |
+| Streamed chat | Completed |
+| Conversations (checkpoints, metadata, API) | Completed (SQLite and PostgreSQL) |
+| RAG: knowledge base, ingestion, retriever, search tool | Completed |
+| Runbook upload | Built, off by default; real indexing of an upload not tried |
+| Cluster selection | Built; one real cluster tested |
+| Web app | Built; full browser review pending |
+| Docker Compose | Built and run against Minikube |
+| Kubernetes deployment files | Built; not deployed |
+| Tests and CI | 32 offline tests; workflow added |
+| Logging, readiness, metrics | Completed |
+| Login | Pending, from the host product |
+| Controlled cluster actions | Future |
 
 ---
 
 # 14. Latest Session Update
 
-**Date:** 9 December 2026
+**Date:** 10 December 2026. Sessions before this are summarised in Section 15.
 
-### Session 4: Hardening and Phase 4 start
-
-Completed:
-
-- Restored this document from commit `f8c4013^` (it had been overwritten with the architecture document) and updated it.
-- Phase 3 confirmed complete from Git history.
-- Tool error handling: `errors.py`, `MetricsUnavailableError`, ToolNode handler, system prompt rules, `test_tool_errors.py`, end-to-end failure tests (reported done by the developer).
-- Kubernetes timeouts and retries in `connection.py`.
-- LLM timeout, retries, `LLMProviderError`, HTTP 503 in `chat.py`.
-- A blocked push (GitHub push protection on `.env`) was resolved by removing `.env` from unpushed commits and ignoring it again.
-- Qdrant via Docker Compose (Compose v2 installed from `docker-compose-v2`), `qdrant-client`, connection test.
-- RAG config and Gemini embedding factory, embedding test.
-- Knowledge base of 17 documents plus `knowledge-tools/`; `check_kb.py` reports all files `ok`.
-
-Found during review (see Section 12): a Gemini key in `.env-example` pushed publicly, public environment documents, outdated architecture documents, cleanup not yet done.
-
-### Session 5: Ingestion
+### Session 9: Phase 7 completion to production readiness (written by Claude)
 
 Completed:
 
-- Env template renamed to `.env.example` (`f5ed6ef`); key value not yet removed.
-- Phase 4 Step 4: `documents.py`, `vector_store.py`, `ingest.py` (`5694e85`); chunk settings 2000/200.
+- Windows `node` link removed; root-owned frontend folders fixed (developer).
+- Drawer hidden on `/chat` with the chat carried over; narrow-screen conversation switcher; "Tools used" (4.26).
+- REST error codes; Docker images and Compose stack (4.26).
+- pytest and CI; streamed chat; cluster selection (4.27).
+- PostgreSQL; logging, readiness, metrics; namespace filter; upload and Knowledge page; Kubernetes files; deployment guide (4.28).
+- All documents brought up to date, including the assistant's own documents in `knowledge/architecture/`.
 
-Not done:
+Decisions: environment documents stay in the repository; login will come from the host product.
 
-- Ingestion tests T1–T7 (4.18).
-- Key removal from `.env.example`, repository visibility decision, cleanup (Section 12 items 1, 2, 5).
-
-### Session 6: Retriever, agent integration, cleanup (8 Dec 2026)
-
-Completed:
-
-- Phase 4 Steps 5–6: `retriever.py`, `test_retrieval.py` (10/10, threshold 0.60).
-- Phase 5: `knowledge_search_tool`, `RAG_MIN_SCORE`, `AGENT_TOOLS`, knowledge prompt rules, end-to-end chat tests (commit `59c2897`).
-- `qdrant-client` pinned to `>=1.15,<1.16`.
-- Secret fix (reported by the developer).
-- `services_tool` with endpoints; corrected architecture documents and the `service-no-endpoints` runbook; `.env.example` completed; `app/persistence/__init__.py` emptied; `app/llm/provider.py` deleted; `compose.yaml` comment fixed. Checked with `py_compile`, a simulated `get_services` run, `check_kb.py` (all ok) and a local chunking dry run (17 files, 102 chunks). Not yet run against a cluster.
-
-Not done:
-
-- Re-ingestion after the document changes; `services_tool` against a cluster; T3–T7.
-
-### Session 7: Phase 5 verification and docs (9 Dec 2026)
-
-Completed (developer runs, results reported in session):
-
-- Re-ingestion of the 4 corrected documents; `test_retrieval.py` still 10/10.
-- `services_tool` verified against a cluster; the tool-errors question cites `architecture/inframind-tools-and-errors.md` and states HTTP 503.
-- Ingestion tests T3–T7 passed (idempotent run, payload fields, changed file, deleted file, model mismatch).
-- Architecture document status tables updated; README rewritten; this document updated.
-- Phase order changed: Phase 7 next, with repository split and Docker deployment (7.14–7.17); remaining work moved to the Later list (9.3); architecture document Sections 4, 5.9, 6.1, 10.2 updated.
-
-Not done:
-
-- Repository visibility decision (9.1).
-- Controlled cluster actions: moved to the Later list (9.3).
-
-### Session 8: Frontend connected to the backend (9 Dec 2026)
-
-Completed (written by Claude):
-
-- Phase 7 Step 3: typed API client and `ApiError` (4.24).
-- Phase 7 Step 4: dashboard on live data; sample data removed; recommendations table matched to the real API (4.24).
-- Phase 7 Steps 5, 6 and 8: chat thread, Markdown answers, conversation list and management in the drawer and on `/chat`, shared session between them (4.25).
-- Checks: typecheck, lint, build; dashboard transforms and all chat and conversation endpoints exercised against the running backend.
-
-Not done:
-
-- Browser review (Chrome extension was not connected), Step 7 check, Steps 9–11.
-
-Found: root-owned `node_modules` and Windows Node on PATH (Section 12 items 18, 19).
-
-### Next Action
-
-Browser review of the dashboard and chat (9.1 item 1), then Step 9 (tools used) and Step 10 (Docker).
+Not done: see Section 9.1.
 
 ---
 

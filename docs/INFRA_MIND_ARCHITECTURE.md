@@ -5,7 +5,7 @@
 **Document Type:** Technical Architecture & Design Specification  
 **Project:** InfraMind AI  
 **Status:** Architecture in Development  
-**Last Updated:** 9 December 2026
+**Last Updated:** 10 December 2026
 
 ---
 
@@ -175,7 +175,7 @@ flowchart TB
     end
 
     subgraph STORAGE["Persistence"]
-        SQLITE[SQLite Checkpointer]
+        SQLITE[Checkpointer: SQLite or PostgreSQL]
         META[Conversation Metadata]
     end
 
@@ -223,7 +223,7 @@ The diagram represents the intended logical architecture. Some components are im
 | LLM Integration | LangChain | LLM and tool integrations | Implemented |
 | Agent Orchestration | LangGraph | Stateful agent workflow | Implemented |
 | Kubernetes Client | Kubernetes Python Client | Cluster communication | Implemented |
-| Conversation Persistence | SQLite | LangGraph checkpoints | Implemented |
+| Conversation Persistence | SQLite (default) or PostgreSQL | LangGraph checkpoints and metadata | Implemented |
 | Vector Database | Qdrant | Semantic document retrieval | Implemented |
 | Embeddings | Configurable embedding model (Gemini `gemini-embedding-001`, 768 dims) | Vector generation | Implemented |
 | Frontend | React, TypeScript, Vite | Chat interface and dashboard | Implemented |
@@ -231,7 +231,9 @@ The diagram represents the intended logical architecture. Some components are im
 | Charts | MUI X Charts | Dashboard visualizations | Implemented |
 | Web Server / Reverse Proxy | nginx | Serves the built frontend, proxies `/api` to the backend | Implemented |
 | Containerization | Docker, Docker Compose | Backend, frontend and Qdrant containers on one network | Implemented |
-| Deployment | Kubernetes | Application deployment | Planned (Phase 8) |
+| Deployment | Kubernetes (kustomize) | Application deployment | Files written; not yet deployed |
+| Monitoring | prometheus-client | Metrics endpoint | Implemented |
+| Testing and CI | pytest, GitHub Actions | Offline tests, builds | Implemented |
 
 The technology stack should remain modular. New providers and infrastructure integrations should not require changes to unrelated application layers.
 
@@ -271,8 +273,13 @@ Expected API groups:
 - Metrics
 - Resource health
 - Recommendations
-- AI chat
+- Clusters
+- AI chat (plain and streamed)
 - Conversation management
+- Knowledge documents (list, upload)
+- Readiness and metrics
+
+Streamed chat (`POST /api/v1/chat/stream`) sends the events `session`, `tool_start`, `tool_end`, `token`, then `done` or `error`. The agent runs on its own thread, so a dropped connection cannot leave a half-finished run in the history.
 
 ## 5.2 Agent Orchestration Layer
 
@@ -464,18 +471,9 @@ Instead, implement one standard Kubernetes pod retrieval operation and use the c
 
 ### Multi-Cluster Support
 
-The long-term design should support multiple Kubernetes clusters.
+Implemented: each kubeconfig context is a cluster (`KUBERNETES_CLUSTERS` limits the list). A request selects one with `?cluster=`; the choice is a context variable, so tools take no cluster argument, and clients are cached per cluster. The agent is told which cluster is active. In-cluster mode offers only its own cluster.
 
-A user should be able to select a cluster and ask:
-
-- Check the health of production.
-- Compare staging and production.
-- Which cluster has the highest resource consumption?
-- Show unhealthy pods across all connected clusters.
-
-Multi-cluster support requires explicit cluster identity, authentication, authorization and session-to-cluster access control.
-
-It is a future capability, not an assumption of the current single-cluster implementation.
+Not implemented: per-user access control for clusters, comparing clusters in one question, and discovery of cloud clusters. EKS, AKS and GKE have not been tested.
 
 ## 5.5 Kubernetes Operations Tools
 
@@ -647,11 +645,11 @@ The LLM must not invent live cluster facts from static documentation.
 
 ## 5.8 Persistence Layer
 
-### SQLite Checkpointer
+### Checkpointer
 
 Status: Implemented
 
-SQLite is currently used by LangGraph to persist workflow state.
+SQLite (default) or PostgreSQL, selected by `DATABASE_URL`, is used by LangGraph to persist workflow state.
 
 Responsibilities:
 
@@ -662,7 +660,7 @@ Responsibilities:
 
 Important distinction:
 
-SQLite checkpointing is not RAG.
+Checkpointing is not RAG.
 
 It stores workflow and conversation state, not semantic document knowledge.
 
@@ -687,17 +685,18 @@ Do not assume LangGraph checkpoint records alone provide a complete conversation
 
 ## 5.9 Frontend Layer
 
-Status: Implemented (Phase 7). Typed API client, dashboard on live data, chat and conversation management in the drawer and on `/chat`, a "Tools used" list on each answer, and Docker packaging. A full browser review is pending.
+Status: Implemented. Dashboard on live data with cluster selector and namespace filter, streamed chat in the drawer and on `/chat`, a "Tools used" list on each answer, knowledge base page. A full browser review is pending.
 
 Technology: React with TypeScript, built with Vite. MUI for components and MUI X Charts for the dashboard.
 
 Responsibilities:
 
 - Chat interface: messages rendered as Markdown (including the `Sources` list), loading and error states (HTTP 503 from the LLM provider is shown as a retryable message).
+- Knowledge page: lists documents; uploads one when the backend allows it.
 - Conversation sidebar backed by the Conversation Management API (list, create, rename, clear, delete).
 - Tool visibility: which tools the agent called for an answer, from `GET /conversations/{id}/messages?include_tools=true`.
 - Cluster dashboard built only from existing read-only REST endpoints (cluster health, nodes, pods, events, metrics, recommendations).
-- Floating assistant: a right-side drawer available on every page (launcher button, top-bar field, Ctrl/⌘+K). It sits beside the page on wide screens and is resizable; on small screens it is a full-screen overlay. Dashboard actions open it with a prepared question. Chat components are shared between the drawer and the full-page conversations view.
+- Floating assistant: a right-side drawer available on every page (launcher button, top-bar field, Ctrl/⌘+K). It is hidden on the full conversations page. It sits beside the page on wide screens and is resizable; on small screens it is a full-screen overlay. Dashboard actions open it with a prepared question. Chat components are shared between the drawer and the full-page conversations view.
 
 Rules:
 
@@ -712,45 +711,37 @@ Rules:
 
 # 6. Directory Structure
 
-## 6.1 Repository Layout (decided 9 Dec 2026)
-
-The repository is split into a backend and a frontend, each with its own dependencies and Dockerfile. Shared files (documentation, Compose file, README) stay at the root.
+## 6.1 Repository Layout
 
 ```text
 infraMind-ai/
 ├── backend/
-│   ├── app/                     FastAPI application (api, agents, llm, tools, rag, persistence)
+│   ├── app/                     FastAPI application (api, agents, llm, tools, rag, persistence, observability)
 │   ├── knowledge/               Knowledge base (Markdown, source of truth for Qdrant)
 │   ├── knowledge-tools/         RBAC, kubeconfig and snapshot helpers, check_kb.py
-│   ├── test_*.py                Standalone test scripts (pytest migration in Phase 8)
-│   ├── requirements.txt
+│   ├── tests/                   Offline pytest tests
+│   ├── test_*.py                Scripts that need live services
+│   ├── requirements.txt, requirements-dev.txt, pytest.ini
 │   ├── .env.example             Configuration template (.env is local only)
-│   ├── Dockerfile
-│   └── .dockerignore
+│   └── Dockerfile
 ├── frontend/
-│   ├── src/
-│   │   ├── app/                 providers, routes, layout (shell, navigation, top bar)
-│   │   ├── theme/               design tokens, palettes, typography, MUI overrides
-│   │   ├── api/                 typed API client (the only code that calls the backend)
-│   │   ├── features/            dashboard/, assistant/, chat/, conversations/
-│   │   ├── components/          shared UI (panels, status, empty/unavailable states)
-│   │   ├── hooks/, utils/
-│   ├── nginx.conf               Static files + /api reverse proxy (container only)
-│   ├── package.json
-│   ├── vite.config.ts           Dev server proxy /api -> localhost:8000
-│   ├── Dockerfile
-│   └── .dockerignore
-├── docs/
-├── compose.yaml                 qdrant, backend, frontend
-├── README.md
-└── .gitignore
+│   ├── src/                     app/, theme/, api/, components/, hooks/, utils/,
+│   │                            features/ (dashboard, chat, assistant, clusters, knowledge)
+│   ├── nginx.conf               Template: static files + /api reverse proxy
+│   └── Dockerfile
+├── deploy/kubernetes/           kustomize files
+├── docs/                        This document, continuity, DEPLOYMENT.md
+├── .github/workflows/ci.yml
+├── compose.yaml                 qdrant; backend and frontend (profile app); postgres (profile postgres)
+├── compose.minikube.yaml
+└── README.md
 ```
 
 Notes:
 
-- The backend resolves its project root from its own file location, so `knowledge/` and the default SQLite file live in `backend/` with no code changes.
+- The backend resolves its project root from its own file location, so `knowledge/` and the default SQLite file live in `backend/`.
 - All backend commands (uvicorn, ingestion, tests) run from `backend/`.
-- The Python virtual environment lives in `backend/venv` and is never moved (it stores absolute paths); recreate it instead.
+- The Python virtual environment lives in `backend/venv` and is never moved; recreate it instead.
 
 ## 6.2 Proposed Long-Term Structure
 
@@ -1014,6 +1005,8 @@ Never allow the LLM to execute arbitrary shell commands against the host or clus
 
 A session ID is not an authentication mechanism.
 
+Decision (10 December 2026): InfraMind builds no user accounts. At real deployment it will take the identity and role from the host product's existing login (signed token, gateway headers or session check). This is not built, so InfraMind must not be exposed to untrusted users.
+
 In multi-user deployments:
 
 - Associate sessions with authenticated users.
@@ -1072,6 +1065,7 @@ frontend container (nginx, port 8080)
 |---|---|---|---|---|
 | frontend | multi-stage: Node (build) → nginx (unprivileged) | 8080 | 3000 (configurable) | none |
 | backend | `python:3.12-slim`, non-root user | 8000 | not published by default | volume `/data` |
+| postgres (optional profile) | `postgres:17-alpine` | 5432 | not published | volume `inframind-postgres-data` |
 | qdrant | `qdrant/qdrant:v1.15.4` | 6333, 6334 | `127.0.0.1` only | volume `inframind-qdrant-data` |
 
 Design rules:
@@ -1085,32 +1079,21 @@ Design rules:
 - Knowledge ingestion runs as a one-off command in the backend container: `docker compose run --rm backend python -m app.rag.ingest`. The knowledge base is copied into the image; rebuild the image after changing documents.
 - Local development keeps the non-container workflow (uvicorn `--reload`, Vite dev server, only `qdrant` started from Compose).
 
-## 10.2.1 Streaming and Cluster Selection (10 Dec 2026)
-
-- `POST /api/v1/chat/stream` sends server-sent events; nginx buffering is turned off by the response header `X-Accel-Buffering: no`.
-- Each kubeconfig context is a selectable cluster (`?cluster=`). Clients are cached per cluster.
-
 ## 10.3 Kubernetes Deployment
 
+Files in `deploy/kubernetes/` (not yet applied to a cluster). Steps: `docs/DEPLOYMENT.md`.
+
 ```text
-Kubernetes Cluster
-    |
-    ├── InfraMind AI Pod
-    │       |
-    │       ├── FastAPI
-    │       ├── LangGraph
-    │       └── Kubernetes Python Client
-    │
-    ├── ServiceAccount
-    ├── RBAC
-    └── Kubernetes API Server
+Namespace inframind
+    ├── frontend  (nginx)          Service ClusterIP :8080  ── /api ──► backend
+    ├── backend   (FastAPI, 1)     Service ClusterIP :8000, PVC /data, Secret inframind-env
+    ├── qdrant    (1)              Service ClusterIP :6333, PVC, NetworkPolicy: backend only
+    └── ServiceAccount inframind   ClusterRole "view" + nodes, metrics, storage and ingress classes (read only)
 ```
 
-When running inside Kubernetes, the application should use an appropriately scoped ServiceAccount.
+There is no Ingress, because there is no login; access is by `kubectl port-forward`. One backend replica, with SQLite.
 
 The deployment must not require the same cluster provider as the cluster being managed.
-
-For example, an application running in an EKS cluster should not be architecturally restricted to managing only EKS clusters.
 
 ---
 
@@ -1127,11 +1110,15 @@ LLM_PROVIDER=gemini
 LLM_MODEL=gemini-3.5-flash-lite
 
 KUBERNETES_CONNECTION_MODE=auto
+KUBERNETES_CLUSTERS=
 
 DATABASE_URL=
 
 QDRANT_URL=
 QDRANT_API_KEY=
+
+KNOWLEDGE_UPLOAD_ENABLED=false
+LOG_LEVEL=INFO
 ```
 
 These are illustrative configuration names. Confirm actual settings and implementation before adding them.
@@ -1150,6 +1137,8 @@ Requirements:
 # 12. Observability and Error Handling
 
 The application should provide useful logs and diagnostics.
+
+Implemented: a request log without message content, `GET /api/v1/health` (liveness), `GET /api/v1/ready` (503 only when the database fails; reports Qdrant and cluster state) and `GET /metrics` with request counts and durations, tool calls and LLM errors.
 
 Important areas:
 
@@ -1180,6 +1169,8 @@ An unavailable data source must not be represented as a healthy result or as zer
 # 13. Testing Strategy
 
 Testing should be performed at multiple levels.
+
+Current state: offline pytest tests in `backend/tests/` (API, error mapping, conversation store on SQLite and PostgreSQL, streamed chat with a fake model, cluster selection, upload), run by GitHub Actions together with the frontend lint, format check, build and both image builds. Live-service scripts stay in `backend/`. There are no frontend unit or end-to-end tests.
 
 ## Unit Tests
 
@@ -1230,8 +1221,8 @@ Potential future capabilities:
 5. Intelligent anomaly detection.
 6. Kubernetes troubleshooting workflows.
 7. Resource optimization recommendations.
-8. React-based chat interface (in progress, Phase 7).
-9. User authentication and role-based access.
+8. Integration with the host product's login and roles.
+9. Per-user conversations.
 10. Controlled remediation workflows.
 11. Audit logs for operational actions.
 12. zMan integration.
@@ -1293,7 +1284,7 @@ Daily implementation progress belongs in:
 | Gemini integration | Implemented |
 | LangChain integration | Implemented |
 | LangGraph workflow | Implemented |
-| SQLite conversation checkpointing | Implemented |
+| Conversation checkpointing (SQLite, PostgreSQL) | Implemented |
 | Session-aware chat API | Implemented |
 | Conversation management API | Implemented |
 | Conversation metadata | Implemented |
@@ -1302,10 +1293,16 @@ Daily implementation progress belongs in:
 | RAG pipeline (ingestion, retriever, knowledge_search_tool) | Implemented |
 | Embedding integration (provider-independent factory) | Implemented |
 | Qdrant integration (Docker Compose) | Implemented |
-| PostgreSQL persistence | Implemented, untested |
+| PostgreSQL persistence | Implemented and tested |
 | React UI (MUI, MUI X Charts) | Implemented (browser review pending) |
 | Docker Compose deployment (frontend, backend, Qdrant) | Implemented |
-| Multi-cluster support | Future |
+| Streamed chat | Implemented |
+| Runbook upload (off by default) | Implemented |
+| Logging, readiness, metrics | Implemented |
+| Tests and CI | Implemented |
+| Kubernetes deployment files | Written, not deployed |
+| Multi-cluster support | Cluster selection implemented; access control future |
+| Login through the host product | Planned |
 | Controlled remediation | Future |
 
 **Important:** Status is based on the latest known project snapshot and should be verified against the actual repository.

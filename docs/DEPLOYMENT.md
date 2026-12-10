@@ -68,7 +68,9 @@ Remove it, including its data:
 kubectl delete -k deploy/kubernetes
 ```
 
-Metrics panels need metrics-server in the cluster.
+Metrics panels need metrics-server in the cluster. The Kubernetes files have been validated with a client dry run only; they have not been applied to a cluster yet.
+
+**WSL:** if the Docker web app does not open from Windows, set `FRONTEND_BIND=0.0.0.0`.
 
 ## Logging and monitoring
 

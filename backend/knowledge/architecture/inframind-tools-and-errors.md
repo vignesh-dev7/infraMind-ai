@@ -4,7 +4,7 @@ doc_type: architecture
 category: platform
 tags: [inframind, tools, errors, metrics, recommendations, troubleshooting, services, knowledge-base]
 resources: [Pod, Node, Deployment, Event, Namespace, Service]
-last_verified: 2026-12-08
+last_verified: 2026-12-10
 ---
 
 # InfraMind Tools and Error Categories
@@ -35,4 +35,4 @@ InfraMind turns tool failures into structured results instead of failing the who
 
 ## How failures appear to users
 
-InfraMind reports failures differently depending on which part of the API was called. The direct read endpoints under `/api/v1`, such as nodes, pods, services, events and metrics, return HTTP 503 with a generic message whenever the Kubernetes call fails, including permission errors. The chat endpoint returns HTTP 200 when a tool fails, because the model receives the structured error and explains it: it names the category, says what could not be checked, still uses the tools that worked, and does not call a non-retryable tool again. When the language model provider fails after its retries, chat returns HTTP 503 with "The AI provider is currently unavailable. Please try again later." HTTP 502 means the agent produced no answer, and HTTP 500 means any other unexpected failure. Full details go to the server log only. A missing `GEMINI_API_KEY` stops InfraMind at startup rather than appearing as a tool error. Suggested read-only checks include `kubectl auth can-i list pods -n <namespace>` and `kubectl get apiservices v1beta1.metrics.k8s.io`.
+InfraMind reports failures differently depending on which part of the API was called. The direct read endpoints under `/api/v1`, such as nodes, pods and events, map the error category to a status: 401, 403, 404, 400, 500, and otherwise 503. The chat endpoint returns HTTP 200 when a tool fails, because the model receives the structured error and explains it: it names the category, says what could not be checked, still uses the tools that worked, and does not call a non-retryable tool again. When the language model provider fails after its retries, chat returns HTTP 503 with "The AI provider is currently unavailable. Please try again later." HTTP 502 means the agent produced no answer, and HTTP 500 means any other unexpected failure. Full details go to the server log only. A missing `GEMINI_API_KEY` stops InfraMind at startup rather than appearing as a tool error. Suggested read-only checks include `kubectl auth can-i list pods -n <namespace>` and `kubectl get apiservices v1beta1.metrics.k8s.io`.

@@ -4,7 +4,10 @@ InfraMind AI is an AI-powered Kubernetes operations and troubleshooting assistan
 
 - Provider-independent: uses only standard Kubernetes APIs, so it works with Minikube, Kind, K3s, on-premises clusters, EKS, AKS and GKE.
 - Read-only: InfraMind never changes cluster state.
+- Multi-cluster: pick any context from your kubeconfig.
 - Grounded: answers cite the documents they use (`source > section`) and never present unavailable data as healthy.
+
+> **InfraMind has no login yet.** Do not expose it to untrusted users. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 For the full design see [`docs/INFRA_MIND_ARCHITECTURE.md`](docs/INFRA_MIND_ARCHITECTURE.md). For current progress and next steps see [`docs/PROJECT_CONTINUITY.md`](docs/PROJECT_CONTINUITY.md).
 
@@ -18,12 +21,15 @@ For the full design see [`docs/INFRA_MIND_ARCHITECTURE.md`](docs/INFRA_MIND_ARCH
 | Kubernetes | Kubernetes Python client (kubeconfig or in-cluster) |
 | Knowledge retrieval (RAG) | Qdrant vector database, Gemini embeddings (`gemini-embedding-001`, 768 dimensions) |
 | Persistence | SQLAlchemy + LangGraph checkpointer; SQLite by default, PostgreSQL via `DATABASE_URL` |
+| Web app | React, TypeScript, Vite, MUI |
+| Deployment | Docker Compose, Kubernetes (kustomize) |
+| Monitoring and tests | Prometheus metrics, pytest, GitHub Actions |
 | Local services | Docker Compose (Qdrant), Minikube |
 
 ## 2. How It Works
 
 ```text
-User ─► POST /api/v1/chat ─► LangGraph agent ─► Gemini
+User ─► web app ─► POST /api/v1/chat/stream (or /chat) ─► LangGraph agent ─► Gemini
                                    │
                                    ├─► Kubernetes tools (13, read-only) ─► cluster
                                    └─► knowledge_search_tool ─► Qdrant ◄─ knowledge/*.md
@@ -43,34 +49,35 @@ infraMind-ai/
 ├── backend/                         Python backend (run all backend commands from here)
 │   ├── app/
 │   │   ├── main.py                  FastAPI app and REST endpoints
-│   │   ├── api/                     chat.py (POST /api/v1/chat), conversations.py
+│   │   ├── observability.py         Request log and Prometheus metrics
+│   │   ├── api/                     chat.py, conversations.py, knowledge.py
 │   │   ├── agents/                  graph.py (LangGraph workflow, system prompt), state.py
 │   │   ├── llm/                     config.py, factory.py (Gemini implemented), errors.py
 │   │   ├── tools/
-│   │   │   ├── kubernetes/          Connection, cluster/node/pod/deployment/service/event
-│   │   │   │                        reads, metrics and resource analysis, error handling,
-│   │   │   │                        ai_tools.py (13 LangChain tools)
+│   │   │   ├── kubernetes/          Connection and cluster selection, reads, metrics,
+│   │   │   │                        error handling, ai_tools.py (13 LangChain tools)
 │   │   │   └── knowledge/           ai_tools.py (knowledge_search_tool)
-│   │   ├── rag/                     config, embeddings, documents (chunking), vector_store,
-│   │   │                            ingest (command), retriever
-│   │   └── persistence/             database.py (DATABASE_URL), checkpoint.py,
-│   │                                conversation_store.py
+│   │   ├── rag/                     config, embeddings, documents, vector_store, ingest, retriever
+│   │   └── persistence/             database.py, checkpoint.py, conversation_store.py
 │   ├── knowledge/                   Knowledge base (Markdown with front matter)
 │   │   ├── runbooks/                11 troubleshooting runbooks
 │   │   ├── environment/             Cluster-specific documents
 │   │   └── architecture/            Documents about InfraMind itself
-│   ├── knowledge-tools/             Read-only RBAC, kubeconfig and snapshot helpers, check_kb.py
-│   ├── test_*.py                    Standalone test scripts
-│   ├── requirements.txt
+│   ├── knowledge-tools/             Read-only RBAC and kubeconfig helpers, check_kb.py
+│   ├── tests/                       Offline pytest tests
+│   ├── test_*.py                    Scripts that need live services
+│   ├── requirements.txt             requirements-dev.txt adds pytest
+│   ├── Dockerfile
 │   └── .env.example                 Configuration template
-├── frontend/                        React + TypeScript + MUI web app: live dashboard and chat
-│   └── src/                         api/ (typed client), features/dashboard, features/chat,
-│                                    features/assistant (drawer), components/, theme/
-├── docs/                            Architecture and continuity documents
+├── frontend/                        React web app
+│   └── src/                         api/, app/, components/, theme/, features/ (dashboard,
+│                                    chat, assistant, clusters, knowledge)
+├── deploy/kubernetes/               Kubernetes files (kustomize)
+├── docs/                            Architecture, continuity and deployment documents
+├── .github/workflows/ci.yml         Tests and builds
 ├── compose.yaml                     Qdrant for development; full stack with --profile app
 ├── compose.minikube.yaml            Lets the backend container reach Minikube
-├── README.md
-└── .gitignore
+└── README.md
 ```
 
 ## 4. Prerequisites
@@ -158,14 +165,15 @@ INFRAMIND_API_URL=http://<backend-ip>:8000 npm run dev
 
 Other scripts: `npm run build`, `npm run preview`, `npm run lint`, `npm run typecheck`, `npm run format`.
 
-The web app has two views:
+The web app has three views:
 
 - **Overview** (`/dashboard`): cluster health, node and namespace usage, pod phases, recent warning events and resource recommendations from the live cluster, with a namespace filter and auto refresh. Panels whose data cannot be loaded (for example metrics-server not running) say "unavailable" instead of showing zeros.
-- **Conversations** (`/chat`): chat with the agent and manage conversations (search, rename, clear, delete). The same chat is available on every page from the "Ask InfraMind" drawer (Ctrl/⌘+K).
+- **Knowledge** (`/knowledge`): the documents the assistant can cite, and upload when enabled.
+- **Conversations** (`/chat`): chat with the agent and manage conversations (search, rename, clear, delete). Answers stream in and list the tools used. The same chat is available on the other pages from the "Ask InfraMind" drawer (Ctrl/⌘+K).
 
 The backend, Qdrant and a cluster must be running for live data.
 
-Notes: `package-lock.json` resolves packages from public npm (`registry.npmjs.org`). Do not run `npm` with `sudo`; a root-owned `node_modules` makes `npm run build` fail (Known Issue 18 in `docs/PROJECT_CONTINUITY.md`).
+Notes: `package-lock.json` resolves packages from public npm (`registry.npmjs.org`). Do not run `npm` with `sudo`; a root-owned `node_modules` makes `npm run build` fail.
 
 ### Run with Docker
 
@@ -286,13 +294,10 @@ All settings live in `backend/.env` (see `backend/.env.example` for defaults).
 | Persistence | `DATABASE_URL` (empty = `backend/inframind.sqlite`), `DB_POOL_MAX_SIZE` |
 | Kubernetes | `KUBERNETES_CLUSTERS`, `KUBERNETES_CONNECTION_MODE` (`auto`, `kubeconfig`, `incluster`), `KUBERNETES_CONNECT_TIMEOUT`, `KUBERNETES_READ_TIMEOUT`, `KUBERNETES_MAX_RETRIES` |
 | Qdrant | `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_COLLECTION`, `QDRANT_TIMEOUT_SECONDS` |
+| Upload and logging | `KNOWLEDGE_UPLOAD_ENABLED` (default `false`), `KNOWLEDGE_UPLOAD_DIR`, `LOG_LEVEL` |
 | Embeddings and RAG | `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, `KNOWLEDGE_DIR`, `RAG_CHUNK_SIZE`, `RAG_CHUNK_OVERLAP`, `RAG_TOP_K`, `RAG_MIN_SCORE` |
 
-For PostgreSQL, set `DATABASE_URL=postgresql://user:password@host:5432/inframind` and install:
-
-```bash
-pip install langgraph-checkpoint-postgres "psycopg[binary]" psycopg-pool
-```
+For PostgreSQL, set `DATABASE_URL=postgresql://user:password@host:5432/inframind` (the packages are in `requirements.txt`). To run the tests against PostgreSQL, set `TEST_DATABASE_URL` to a throwaway database: the tests delete its conversations.
 
 ## 11. Tests
 
@@ -316,16 +321,16 @@ GitHub Actions (`.github/workflows/ci.yml`) runs the offline tests, the frontend
 
 ## 12. Roadmap
 
-- [x] Phase 1: Kubernetes integration (cluster, nodes, pods, deployments, services, events, logs, metrics)
-- [x] Phase 2: AI agent (LangGraph, Gemini, Kubernetes tool calling)
-- [x] Phase 3: Conversation management (checkpointing, metadata, API)
-- [x] Phase 3.5: Hardening (structured tool errors, timeouts, retries, 503 on LLM failure)
-- [x] Phase 4: RAG foundation (Qdrant, embeddings, knowledge base, ingestion, retriever)
-- [x] Phase 5: RAG + agent integration (knowledge_search_tool, source citations)
-- [ ] Controlled cluster actions with approval (design in progress)
-- [ ] Phase 6: Multi-cluster and provider support (cluster selection done; EKS, AKS, GKE and on-premises not yet tested)
-- [x] Phase 7: React frontend and Docker deployment (browser review still to be completed)
-- [ ] Phase 8: Production readiness (auth, pytest, CI, PostgreSQL, Kubernetes files and monitoring done; login will use the host product)
+- [x] Phase 1: Kubernetes integration
+- [x] Phase 2: AI agent
+- [x] Phase 3: Conversation management
+- [x] Phase 3.5: Hardening
+- [x] Phase 4: RAG foundation
+- [x] Phase 5: RAG + agent integration
+- [ ] Phase 6: Multi-cluster and providers (cluster selection done; two real clusters, EKS, AKS and GKE not tested)
+- [ ] Phase 7: React frontend and Docker (built; browser review pending)
+- [ ] Phase 8: Production readiness (tests, CI, PostgreSQL, Kubernetes files and monitoring done; login through the host product pending; Kubernetes files not yet deployed)
+- [ ] Controlled cluster actions with approval (after login)
 
 ## 13. Security
 
@@ -333,9 +338,10 @@ GitHub Actions (`.github/workflows/ci.yml`) runs the offline tests, the frontend
 - Credentials are never sent to the LLM. Tool output, including documentation text, is treated as data, not instructions.
 - Keep API keys in `backend/.env` only. Never commit `.env`, kubeconfig files or secrets; check `git diff --cached` before committing.
 - Local Qdrant has no authentication and is bound to `127.0.0.1`.
+- There is no login: anyone who reaches the app can read and delete conversations. Runbook upload is off by default for the same reason.
 
 ---
 
 **Project:** InfraMind AI  
 **Category:** AI / Kubernetes / DevOps  
-**Current Stage:** Phase 7 built (web app and Docker); browser review pending
+**Current Stage:** Features built through Phase 8 except login; browser review and a real Kubernetes deployment pending
