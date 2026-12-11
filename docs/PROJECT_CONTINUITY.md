@@ -102,7 +102,7 @@ Verify the actual current project path before executing commands.
 
 The application can:
 
-1. Connect to one or more Kubernetes clusters (one kubeconfig context each, or in-cluster), read-only, with timeouts.
+1. Connect to one or more Kubernetes clusters (one kubeconfig context each, or in-cluster), read-only by default, with timeouts.
 2. Report cluster, node, namespace, pod, deployment, service and event information, pod logs, metrics, resource health and recommendations.
 3. Answer questions with Gemini through a LangGraph agent with 14 Kubernetes tools and `knowledge_search_tool`, citing documents as `source > section`.
 4. Stream answers to the web app and show which tools were used.
@@ -111,6 +111,7 @@ The application can:
 7. Accept runbook uploads when enabled (off by default).
 8. Run with Docker Compose or on Kubernetes, with health, readiness and Prometheus metrics.
 9. Be checked by offline pytest tests and a GitHub Actions workflow.
+10. When turned on, restart, change images, delete pods and run an allowlist of `kubectl` commands, each only after the user approves it.
 
 It has no login. The decision is to use the host product's role-based login at real deployment (7.21).
 
@@ -799,36 +800,42 @@ InfraMind builds no user accounts. At real deployment it will verify the identit
 | 4. RAG foundation | Completed |
 | 5. RAG and agent integration | Completed |
 | 6. Multi-cluster and providers | Cluster selection done (4.27). Not tested with two real clusters, EKS, AKS or GKE; no per-cluster access control |
-| 7. Frontend and Docker | Built (4.23–4.28). Full browser review pending |
+| 7. Frontend and Docker | Built (4.23–4.28, 4.31). Full browser review pending |
 | 8. Production readiness | pytest, CI, PostgreSQL, Kubernetes files, logging, metrics and deployment guide done. Login pending (7.21) |
+| Controlled actions | Built, off by default (4.29, 4.30); no per-user permissions |
 
 ---
 
-# 9. Immediate Next Task
+# 9. Pending Items
 
 ## 9.1 Verify what is built
 
 1. GitHub Actions: confirm the CI run on `main` is green (not checked from the development session).
-2. Browser review: dashboard in light and dark; namespace filter and auto refresh; metrics-server disabled; backend stopped; "Ask" actions; streamed answer and "Tools used" in the drawer and on `/chat`; Knowledge page; narrow window.
-3. Deploy `deploy/kubernetes/` to a cluster (`docs/DEPLOYMENT.md`).
-4. Try the Docker stack with the read-only kubeconfig, and with the `postgres` profile.
-5. Upload one runbook with upload enabled.
+2. Browser review: skeletons and transitions; approval card (approve and reject); delete button on the Knowledge page; dashboard in light mode; namespace filter; metrics-server disabled; backend stopped; "Tools used"; narrow window.
+3. Upload one runbook with upload enabled, then delete it.
+4. Cordon and drain: not run against a cluster (do not drain a single-node cluster).
+5. Try the write role (`inframind-operator-rbac.yaml`) with a restricted kubeconfig.
+6. Deploy `deploy/kubernetes/` to a cluster (`docs/DEPLOYMENT.md`).
+7. Try the Docker stack with the read-only kubeconfig, and with the `postgres` profile.
+8. Two real clusters, and EKS, AKS or GKE.
 
 ## 9.2 Before real deployment
 
-Connect the host product's login (7.21). Needed from the product: how sessions work, whether InfraMind is embedded or linked, and which roles exist.
+1. Connect the host product's login (7.21). Needed from the product: how sessions work, whether InfraMind is embedded or linked, and which roles exist.
+2. Then per-user conversations and per-user permissions for clusters and actions. Until then, anyone who reaches InfraMind can read conversations and approve actions.
 
-## 9.3 Later List
+## 9.3 Still to build
 
 | Item | Notes |
 |---|---|
-| kubectl in the Docker image | Needed for guarded kubectl in Docker and Kubernetes deployments. |
-| Per-user cluster permissions | Kubernetes impersonation so cluster RBAC decides per user. Needs login. |
+| Rate limiting | None today; anyone with access can use up the Gemini quota. |
+| kubectl in the Docker image | Guarded kubectl does not work in Docker or Kubernetes deployments without it. |
+| Per-user permissions | Kubernetes impersonation so cluster RBAC decides. Needs login. |
 | Cluster access control and comparison | Limit clusters by role; compare clusters in one question. |
-| Delete uploaded documents | Today: remove the file and run ingestion. |
+| Action history in the web app | `GET /api/v1/actions` exists; no page for it. |
 | LLM fallback model | For provider outages. |
-| RAG result diversity | Group by `source` or MMR if answers feel narrow. |
 | Other LLM providers | `openai`, `anthropic`, `ollama` still raise `NotImplementedError`. |
+| RAG result diversity | Group by `source` or MMR if answers feel narrow. |
 
 ---
 
@@ -931,6 +938,8 @@ npm run lint && npm run format:check && npm run build     # from frontend/
 | 22 | WSL NAT mode and Docker | A port published on `127.0.0.1` did not open from Windows. | `FRONTEND_BIND=0.0.0.0`. |
 | 23 | Read-only kubeconfig token expires | 24 h by default; cluster data then fails in Docker. | Run `make-readonly-kubeconfig.sh` again. |
 | 24 | Kubernetes files never applied | Validated with a client dry run only. | 9.1. |
+| 25 | Dev server run with sudo (11 Dec 2026) | Left root-owned files in `frontend/node_modules/.vite`; a second dev server could not start. | `sudo chown -R $USER frontend/node_modules`; run `npm run dev` without sudo. |
+| 26 | Claude in Chrome not connected | The assistant checks UI only through headless Chrome screenshots. | Sign in the extension, or review by hand. |
 
 ---
 
@@ -948,31 +957,31 @@ npm run lint && npm run format:check && npm run build     # from frontend/
 | Web app | Built; full browser review pending |
 | Docker Compose | Built and run against Minikube |
 | Kubernetes deployment files | Built; not deployed |
-| Tests and CI | 32 offline tests; workflow added |
+| Tests and CI | 69 offline tests; workflow added |
 | Logging, readiness, metrics | Completed |
 | Login | Pending, from the host product |
-| Controlled cluster actions | Built, off by default; no per-user permissions |
+| Controlled cluster actions and guarded kubectl | Built, off by default; no per-user permissions |
+| Delete uploaded documents | Built |
 
 ---
 
 # 14. Latest Session Update
 
-**Date:** 10 December 2026. Sessions before this are summarised in Section 15.
+**Date:** 11 December 2026. Earlier sessions are summarised in Section 15.
 
-### Session 9: Phase 7 completion to production readiness (written by Claude)
+### Session 10: actions, logs and loading experience (written by Claude)
 
-Completed:
+Completed and merged into `main` (`528e075`, pushed):
 
-- Windows `node` link removed; root-owned frontend folders fixed (developer).
-- Drawer hidden on `/chat` with the chat carried over; narrow-screen conversation switcher; "Tools used" (4.26).
-- REST error codes; Docker images and Compose stack (4.26).
-- pytest and CI; streamed chat; cluster selection (4.27).
-- PostgreSQL; logging, readiness, metrics; namespace filter; upload and Knowledge page; Kubernetes files; deployment guide (4.28).
-- All documents brought up to date, including the assistant's own documents in `knowledge/architecture/`.
+- Controlled actions with approval and audit; delete uploaded documents (4.29).
+- Guarded `kubectl` (4.30).
+- Pod logs tool; launch screen, skeletons and transitions (4.31).
 
-Decisions: environment documents stay in the repository; login will come from the host product.
+Decisions: build actions before login; permissions later; no open shell and no `exec` while there is no login.
 
-Not done: see Section 9.1.
+Turn actions on with `ACTIONS_ENABLED=true` and `KUBECTL_ENABLED=true` in `backend/.env`.
+
+Not done: see Section 9.
 
 ---
 
@@ -1016,6 +1025,9 @@ Not done: see Section 9.1.
 | 9 Dec 2026 | Phase 7 Steps 5, 6, 8: chat and conversation management in drawer and `/chat` | Done; browser review pending |
 | 10 Dec 2026 | Drawer behaviour on `/chat`, "Tools used", REST error codes, Docker deployment (4.26) | Done; browser review pending |
 | 10 Dec 2026 | Environment documents stay in the repository | Decided |
+| 11 Dec 2026 | Controlled actions with approval; delete uploaded documents (4.29) | Done; browser review pending |
+| 11 Dec 2026 | Guarded `kubectl`; no open shell (4.30) | Done; not in the Docker image |
+| 11 Dec 2026 | Pod logs tool; smoother loading experience (4.31) | Done; merged and pushed |
 
 Add a new entry whenever a meaningful development milestone is completed.
 
