@@ -1,9 +1,12 @@
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
+import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
 import type { ReactNode } from 'react';
 
 import { StatusDot, type Status } from '@/components/StatusChip';
+import { useCountUp } from '@/hooks/useCountUp';
+import { enter } from '@/theme/motion';
 
 export interface Kpi {
   label: string;
@@ -11,6 +14,11 @@ export interface Kpi {
   suffix?: string;
   detail: string;
   status: Status;
+  loading?: boolean;
+}
+
+function CountUp({ value }: { value: number }) {
+  return <>{useCountUp(value)}</>;
 }
 
 /** One bordered strip of key figures, separated by dividers rather than separate cards. */
@@ -37,26 +45,35 @@ export function KpiStrip({ items }: { items: Kpi[] }) {
           <Typography variant="label" color="text.secondary" component="div">
             {kpi.label}
           </Typography>
-          <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mt: 2 }}>
-            <Typography variant="metric" component="div">
-              {kpi.value}
-            </Typography>
-            {kpi.suffix && (
-              <Typography
-                variant="body2"
-                color="text.secondary"
-                sx={{ fontVariantNumeric: 'tabular-nums' }}
-              >
-                {kpi.suffix}
-              </Typography>
-            )}
-          </Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 1.5 }}>
-            <StatusDot status={kpi.status} size={6} />
-            <Typography variant="caption" color="text.secondary" noWrap>
-              {kpi.detail}
-            </Typography>
-          </Box>
+          {kpi.loading ? (
+            <Box aria-label={`Loading ${kpi.label}`}>
+              <Skeleton width={72} height={34} sx={{ mt: 1 }} />
+              <Skeleton width="70%" height={18} />
+            </Box>
+          ) : (
+            <Box sx={enter()}>
+              <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mt: 2 }}>
+                <Typography variant="metric" component="div">
+                  {typeof kpi.value === 'number' ? <CountUp value={kpi.value} /> : kpi.value}
+                </Typography>
+                {kpi.suffix && (
+                  <Typography
+                    variant="body2"
+                    color="text.secondary"
+                    sx={{ fontVariantNumeric: 'tabular-nums' }}
+                  >
+                    {kpi.suffix}
+                  </Typography>
+                )}
+              </Box>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mt: 1.5 }}>
+                <StatusDot status={kpi.status} size={6} />
+                <Typography variant="caption" color="text.secondary" noWrap>
+                  {kpi.detail}
+                </Typography>
+              </Box>
+            </Box>
+          )}
         </Box>
       ))}
     </Card>

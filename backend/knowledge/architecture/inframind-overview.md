@@ -4,14 +4,14 @@ doc_type: architecture
 category: platform
 tags: [inframind, architecture, agent, langgraph, read-only, request-flow, rag]
 resources: [Pod, Node, Deployment, Event, Namespace]
-last_verified: 2026-12-10
+last_verified: 2026-12-11
 ---
 
 # InfraMind AI Overview
 
 ## What InfraMind AI is
 
-InfraMind AI is a read-only Kubernetes operations and troubleshooting copilot that answers natural-language questions about a cluster. A user can ask "Is my cluster healthy?", "Which pods use the most memory?" or "Why is this deployment degraded?", and InfraMind collects live data from the Kubernetes API, interprets it with a large language model, and replies with an explanation and suggested next steps. It is built in Python with FastAPI for the HTTP API, LangGraph for the agent workflow, LangChain for model and tool integration, and the official Kubernetes Python client for cluster access. One InfraMind can serve several clusters, selected by kubeconfig context. The design goal is provider independence: the same code talks to Minikube, Kind, K3s, self-managed clusters, EKS, AKS or GKE through standard Kubernetes APIs, and only the way credentials are loaded differs between environments. InfraMind does not change the cluster. It reports what it observes, separates confirmed findings from possible causes, and leaves any fix to a human operator with the right permissions.
+InfraMind AI is a Kubernetes operations and troubleshooting copilot that answers natural-language questions about a cluster. A user can ask "Is my cluster healthy?", "Which pods use the most memory?" or "Why is this deployment degraded?", and InfraMind collects live data from the Kubernetes API, interprets it with a large language model, and replies with an explanation and suggested next steps. It is built in Python with FastAPI for the HTTP API, LangGraph for the agent workflow, LangChain for model and tool integration, and the official Kubernetes Python client for cluster access. One InfraMind can serve several clusters, selected by kubeconfig context. The design goal is provider independence: the same code talks to Minikube, Kind, K3s, self-managed clusters, EKS, AKS or GKE through standard Kubernetes APIs, and only the way credentials are loaded differs between environments. InfraMind does not change the cluster. It reports what it observes, separates confirmed findings from possible causes, and leaves any fix to a human operator with the right permissions.
 
 ## Request flow from API to Kubernetes
 
@@ -23,7 +23,7 @@ The InfraMind agent is a small LangGraph state graph with two nodes: `process_qu
 
 ## The read-only principle
 
-InfraMind AI is read-only by design. Every registered tool only lists or reads: nodes, pods, deployments, services and their endpoints, events, namespaces, Metrics Server data and the knowledge base. There is no tool that creates, edits, scales, restarts or deletes anything, and the agent is told not to claim that a resource was modified. The system prompt also forbids arbitrary shell commands. Recommendations, such as setting a memory request or reviewing a limit, are advice for a person to act on, not changes InfraMind makes. In production, the Kubernetes identity InfraMind uses should itself be limited to read access, for example a ServiceAccount bound to a view-style role, so the cluster enforces the rule as well as the code. Any future write operation is planned to require validation, user authorization, a clear preview of the change and explicit confirmation before anything runs.
+InfraMind AI is read-only by default. When `ACTIONS_ENABLED=true` it can also restart a deployment, change a container image or delete a pod, each only after the user approves it in the chat. With `KUBECTL_ENABLED=true`, approved `kubectl` commands can also scale, roll back and apply manifests. Every other tool only lists or reads: nodes, pods, deployments, services and their endpoints, events, namespaces, Metrics Server data and the knowledge base. With actions off, nothing can create, edit, restart or delete anything. The system prompt also forbids arbitrary shell commands. Recommendations, such as setting a memory request or reviewing a limit, are advice for a person to act on, not changes InfraMind makes. In production, the Kubernetes identity InfraMind uses should itself be limited to what it needs: read access, for example a ServiceAccount bound to a view-style role, so the cluster enforces the rule as well as the code. Actions are checked with a server-side dry run, recorded, and refused in protected namespaces. There are no per-user permissions yet.
 
 ## Conversation persistence and sessions
 

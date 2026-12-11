@@ -43,6 +43,11 @@ export const clusterApi = {
 
 export const knowledgeApi = {
   list: (signal?: AbortSignal) => apiGet<KnowledgeList>('/knowledge/documents', undefined, signal),
+  remove: (source: string) =>
+    apiRequest<void>(`/knowledge/documents/${source}`, {
+      method: 'DELETE',
+      timeoutMs: 120_000,
+    }),
   upload: (body: { filename: string; doc_type: DocType; content: string }) =>
     apiRequest<{ source: string; title: string }>('/knowledge/documents', {
       method: 'POST',

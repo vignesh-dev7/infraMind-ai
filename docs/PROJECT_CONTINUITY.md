@@ -3,7 +3,7 @@
 
 **Document Type:** Development Handover and Progress Tracker  
 **Project:** InfraMind AI  
-**Last Updated:** 10 December 2026  
+**Last Updated:** 11 December 2026  
 **Current Phase:** Phases 1–5 done; 6, 7 and 8 built except the items in Section 9  
 **Current Status:** Active development. Code is on `main`. Not yet done: full browser review, a real Kubernetes deployment, login through the host product.
 
@@ -104,7 +104,7 @@ The application can:
 
 1. Connect to one or more Kubernetes clusters (one kubeconfig context each, or in-cluster), read-only, with timeouts.
 2. Report cluster, node, namespace, pod, deployment, service and event information, pod logs, metrics, resource health and recommendations.
-3. Answer questions with Gemini through a LangGraph agent with 13 Kubernetes tools and `knowledge_search_tool`, citing documents as `source > section`.
+3. Answer questions with Gemini through a LangGraph agent with 14 Kubernetes tools and `knowledge_search_tool`, citing documents as `source > section`.
 4. Stream answers to the web app and show which tools were used.
 5. Keep and manage conversations in SQLite or PostgreSQL.
 6. Show a dashboard with a cluster selector, namespace filter, chat page, assistant drawer and knowledge base page.
@@ -574,6 +574,39 @@ Status: Done 10 Dec 2026. Written by Claude.
 
 ---
 
+## 4.29 Controlled Actions and Document Deletion
+
+Status: Done 11 Dec 2026 (written by Claude).
+
+- `app/tools/kubernetes/actions.py`: `restart_deployment_tool`, `set_deployment_image_tool`, `delete_pod_tool`. Bound to the model only when `ACTIONS_ENABLED=true`. Server-side dry run; protected namespaces; pods without a controller are refused.
+- `app/agents/approval.py`: graph node `actions`; pauses with `interrupt()`, one action at a time. `app/persistence/action_audit.py`: each decision recorded and usable once.
+- API: `POST /api/v1/chat/confirm` (SSE), `pending_action` in chat and message responses, `GET /api/v1/actions`. A new question is refused (409) while an action waits.
+- `DELETE /api/v1/knowledge/documents/{folder}/{filename}` removes uploaded documents only.
+- UI: approval card in the chat; delete button on uploaded documents.
+- RBAC: `knowledge-tools/inframind-operator-rbac.yaml`, granted per namespace.
+- Checks: 38 offline tests; on Minikube, image change (other container untouched), reject, restart and pod delete through the real model, with the developer's admin kubeconfig.
+- Not checked: the operator role with a restricted kubeconfig; the card and delete button in a browser.
+
+## 4.30 Guarded kubectl
+
+Status: Done 11 Dec 2026 (written by Claude).
+
+- `app/tools/kubernetes/kubectl.py`: allowlist of commands and flags, run without a shell, only with `ACTIONS_ENABLED=true` and `KUBECTL_ENABLED=true`. Same approval, audit and protected namespaces as 4.29.
+- Manifests: limited kinds and API versions; no Secrets, RBAC, namespaces or host access; applied exactly as checked.
+- Decided: no open shell while there is no login. `exec` is not allowed.
+- Checks: 68 offline tests; on Minikube, scale, set resources, rollout undo, apply a ConfigMap and a `kube-system` refusal through the real model.
+- Not done: `kubectl` in the Docker image; cordon and drain not run against a cluster; restricted-role test.
+
+## 4.31 Pod Logs Tool and Loading Experience
+
+Status: Done 11 Dec 2026 (written by Claude).
+
+- `pod_logs_tool` (14th tool): up to 200 lines per pod, read-only; log text goes to the AI provider.
+- UI: launch screen in `index.html` and `LaunchScreen.tsx`, top progress bar, panel-shaped skeletons, entrance transitions, number count-up; respects reduced motion.
+- Checks: build and lint; screenshots of the launch screen and loaded dashboard. Skeletons and motion not captured; the developer reported it looks good.
+
+---
+
 # 5. Current Repository Structure
 
 ```text
@@ -637,7 +670,7 @@ The application must work with different Kubernetes environments. Do not introdu
 
 ## 7.2 Read-only Operations
 
-Kubernetes integration is read-only. Do not introduce cluster-changing operations without a separate security design. Cluster actions also wait for login (7.21).
+Kubernetes integration is read-only by default. Changes are possible only through the approved actions in 4.29 (decided 11 Dec 2026: build actions before login; per-user permissions later). Add no other cluster-changing operation without the same approval step.
 
 ## 7.3 RAG and Conversation Persistence Are Different
 
@@ -789,7 +822,7 @@ Connect the host product's login (7.21). Needed from the product: how sessions w
 
 | Item | Notes |
 |---|---|
-| Controlled cluster actions | Set image tag, restart deployment, delete pod. Proposed design: separate action tools behind `ACTIONS_ENABLED`; validation and server-side dry run; human approval through LangGraph `interrupt()` and `POST /api/v1/chat/confirm`; `action_audit` table; `inframind-operator` RBAC role. Changes 7.2. Needs login first. |
+| kubectl in the Docker image | Needed for guarded kubectl in Docker and Kubernetes deployments. |
 | Per-user cluster permissions | Kubernetes impersonation so cluster RBAC decides per user. Needs login. |
 | Cluster access control and comparison | Limit clusters by role; compare clusters in one question. |
 | Delete uploaded documents | Today: remove the file and run ingestion. |
@@ -905,7 +938,7 @@ npm run lint && npm run format:check && npm run build     # from frontend/
 
 | Area | Status |
 |---|---|
-| FastAPI backend, Kubernetes integration, 13 tools, metrics and recommendations | Completed |
+| FastAPI backend, Kubernetes integration, 14 tools (pod logs added 11 Dec), metrics and recommendations | Completed |
 | LangGraph agent, Gemini, structured tool errors | Completed |
 | Streamed chat | Completed |
 | Conversations (checkpoints, metadata, API) | Completed (SQLite and PostgreSQL) |
@@ -918,7 +951,7 @@ npm run lint && npm run format:check && npm run build     # from frontend/
 | Tests and CI | 32 offline tests; workflow added |
 | Logging, readiness, metrics | Completed |
 | Login | Pending, from the host product |
-| Controlled cluster actions | Future |
+| Controlled cluster actions | Built, off by default; no per-user permissions |
 
 ---
 

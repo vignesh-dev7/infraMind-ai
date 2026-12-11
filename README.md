@@ -3,7 +3,7 @@
 InfraMind AI is an AI-powered Kubernetes operations and troubleshooting assistant. Ask questions in natural language ("Why is my pod restarting?", "Which deployments have unavailable replicas?") and InfraMind answers using **live data from your cluster** combined with **internal runbooks and documentation** retrieved from a vector database.
 
 - Provider-independent: uses only standard Kubernetes APIs, so it works with Minikube, Kind, K3s, on-premises clusters, EKS, AKS and GKE.
-- Read-only: InfraMind never changes cluster state.
+- Read-only by default. Optional actions (restart a deployment, change an image, delete a pod) run only after you approve each one.
 - Multi-cluster: pick any context from your kubeconfig.
 - Grounded: answers cite the documents they use (`source > section`) and never present unavailable data as healthy.
 
@@ -31,7 +31,7 @@ For the full design see [`docs/INFRA_MIND_ARCHITECTURE.md`](docs/INFRA_MIND_ARCH
 ```text
 User ─► web app ─► POST /api/v1/chat/stream (or /chat) ─► LangGraph agent ─► Gemini
                                    │
-                                   ├─► Kubernetes tools (13, read-only) ─► cluster
+                                   ├─► Kubernetes tools (14, read-only) ─► cluster
                                    └─► knowledge_search_tool ─► Qdrant ◄─ knowledge/*.md
                                    │
                                    └─► checkpoints + conversation metadata (DATABASE_URL)
@@ -55,7 +55,7 @@ infraMind-ai/
 │   │   ├── llm/                     config.py, factory.py (Gemini implemented), errors.py
 │   │   ├── tools/
 │   │   │   ├── kubernetes/          Connection and cluster selection, reads, metrics,
-│   │   │   │                        error handling, ai_tools.py (13 LangChain tools)
+│   │   │   │                        error handling, ai_tools.py (14 LangChain tools)
 │   │   │   └── knowledge/           ai_tools.py (knowledge_search_tool)
 │   │   ├── rag/                     config, embeddings, documents, vector_store, ingest, retriever
 │   │   └── persistence/             database.py, checkpoint.py, conversation_store.py
@@ -299,6 +299,14 @@ All settings live in `backend/.env` (see `backend/.env.example` for defaults).
 
 For PostgreSQL, set `DATABASE_URL=postgresql://user:password@host:5432/inframind` (the packages are in `requirements.txt`). To run the tests against PostgreSQL, set `TEST_DATABASE_URL` to a throwaway database: the tests delete its conversations.
 
+### Actions (off by default)
+
+Set `ACTIONS_ENABLED=true` to let the assistant propose restarting a deployment, changing a container image or deleting a pod. The chat shows the exact change with **Approve** and **Reject**; nothing runs before you approve. Each request is checked with a server-side dry run, decisions are recorded (`GET /api/v1/actions`), and `ACTIONS_PROTECTED_NAMESPACES` (default `kube-system,kube-public,kube-node-lease,inframind`) cannot be changed.
+
+Add `KUBECTL_ENABLED=true` for guarded `kubectl` commands: scale, rollout restart/undo/pause/resume, set image/resources/env, label, annotate, delete job, create job from a CronJob, apply a manifest, cordon, uncordon and drain. There is no shell: `exec`, deleting other resources, extra connection flags, Secrets, RBAC and privileged or host-access manifests are refused. It needs `kubectl` where the backend runs; the Docker image does not include it yet.
+
+InfraMind has no login, so **anyone who can open it can approve**. With a read-only kubeconfig, also grant `backend/knowledge-tools/inframind-operator-rbac.yaml` in each namespace you want it to change (instructions in the file).
+
 ## 11. Tests
 
 Offline tests (no cluster, Qdrant or API key), from `backend/`:
@@ -330,11 +338,11 @@ GitHub Actions (`.github/workflows/ci.yml`) runs the offline tests, the frontend
 - [ ] Phase 6: Multi-cluster and providers (cluster selection done; two real clusters, EKS, AKS and GKE not tested)
 - [ ] Phase 7: React frontend and Docker (built; browser review pending)
 - [ ] Phase 8: Production readiness (tests, CI, PostgreSQL, Kubernetes files and monitoring done; login through the host product pending; Kubernetes files not yet deployed)
-- [ ] Controlled cluster actions with approval (after login)
+- [x] Controlled cluster actions with approval (off by default; permissions per user come with login)
 
 ## 13. Security
 
-- Kubernetes access is read-only. For least privilege, run InfraMind with the read-only role in `backend/knowledge-tools/inframind-readonly-rbac.yaml` (`make-readonly-kubeconfig.sh` creates a matching kubeconfig).
+- Kubernetes access is read-only unless `ACTIONS_ENABLED=true`. For least privilege, run InfraMind with the read-only role in `backend/knowledge-tools/inframind-readonly-rbac.yaml` (`make-readonly-kubeconfig.sh` creates a matching kubeconfig).
 - Credentials are never sent to the LLM. Tool output, including documentation text, is treated as data, not instructions.
 - Keep API keys in `backend/.env` only. Never commit `.env`, kubeconfig files or secrets; check `git diff --cached` before committing.
 - Local Qdrant has no authentication and is bound to `127.0.0.1`.

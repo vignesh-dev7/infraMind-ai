@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 
-import { streamChat } from '@/api/chatStream';
+import { confirmAction, streamChat, type ChatStreamEvent } from '@/api/chatStream';
 import { isApiError } from '@/api/client';
 import { conversationsApi } from '@/api/endpoints';
 import { getSelectedCluster } from '@/features/clusters/selection';
@@ -48,6 +48,8 @@ export interface SendVariables {
   sessionId: string | null;
   /** Identifies the question while its answer streams in. */
   requestId: string;
+  /** Set when this is the answer to an approval request, not a question. */
+  decision?: { actionId: string; approved: boolean };
 }
 
 /**
@@ -59,20 +61,26 @@ export function useSendMessage(onSession?: (sessionId: string) => void) {
 
   return useMutation<ChatResponse, Error, SendVariables>({
     mutationKey: chatKeys.send(),
-    mutationFn: ({ message, sessionId, requestId }) =>
-      streamChat(message, sessionId ?? undefined, getSelectedCluster(), (event) => {
+    mutationFn: ({ message, sessionId, requestId, decision }) => {
+      const onEvent = (event: ChatStreamEvent) => {
         queryClient.setQueryData<LiveAnswer>(chatKeys.live(requestId), (answer) =>
           applyEvent(answer ?? emptyAnswer, event),
         );
-      }),
+      };
+      return decision
+        ? confirmAction(sessionId as string, decision.actionId, decision.approved, onEvent)
+        : streamChat(message, sessionId ?? undefined, getSelectedCluster(), onEvent);
+    },
     onSuccess: (data) => {
       queryClient.setQueryData<ConversationMessages>(chatKeys.messages(data.session_id), (old) => ({
         session_id: data.session_id,
         messages: [
           ...(old?.messages ?? []),
-          { role: 'user', content: data.query },
-          { role: 'assistant', content: data.response },
+          ...(data.query ? [{ role: 'user' as const, content: data.query }] : []),
+          // While approval is pending the card says what is needed.
+          ...(data.pending_action ? [] : [{ role: 'assistant' as const, content: data.response }]),
         ],
+        pending_action: data.pending_action,
       }));
       // The answer shows at once; the refetch adds which tools produced it.
       void queryClient.invalidateQueries({ queryKey: chatKeys.messages(data.session_id) });

@@ -1,5 +1,6 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 
+import { LaunchScreen } from '@/app/LaunchScreen';
 import { AppShell } from '@/app/layout/AppShell';
 import { NotFoundPage } from '@/app/NotFoundPage';
 import { paths } from '@/app/paths';
@@ -14,6 +15,7 @@ const loadChatPage = () =>
 export const router = createBrowserRouter([
   {
     element: <AppShell />,
+    HydrateFallback: LaunchScreen,
     children: [
       { index: true, element: <Navigate to={paths.dashboard} replace /> },
       {

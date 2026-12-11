@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/states/EmptyState';
 import { useAssistant } from '@/features/assistant/assistantContext';
 import { PanelMenu } from '@/features/dashboard/components/PanelMenu';
 import { tableHeight } from '@/features/dashboard/components/tableHeight';
+import { enter } from '@/theme/motion';
 import { formatRelativeTime } from '@/utils/format';
 
 export interface WarningEvent {
@@ -121,7 +122,7 @@ export function WarningEventsTable({
       {state ? (
         <Box sx={{ px: 4, pb: 3.5 }}>{state}</Box>
       ) : (
-        <Box sx={{ height: tableHeight(events.length) }}>
+        <Box sx={{ height: tableHeight(events.length), ...enter() }}>
           <DataGrid
             rows={events}
             columns={columns}

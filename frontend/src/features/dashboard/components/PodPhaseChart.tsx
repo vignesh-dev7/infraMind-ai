@@ -8,6 +8,8 @@ import { Panel } from '@/components/Panel';
 import type { Status } from '@/components/StatusChip';
 import { PanelMenu } from '@/features/dashboard/components/PanelMenu';
 
+import { enter } from '@/theme/motion';
+
 export interface PodPhase {
   phase: string;
   count: number;
@@ -48,6 +50,7 @@ export function PodPhaseChart({
             columnGap: 8,
             rowGap: 4,
             minHeight: 256,
+            ...enter(),
           }}
         >
           <Box sx={{ position: 'relative', width: 180, height: 180, flexShrink: 0 }}>

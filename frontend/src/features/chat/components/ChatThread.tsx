@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { isApiError } from '@/api/client';
 import { EmptyState } from '@/components/states/EmptyState';
 import { errorMessage } from '@/components/states/panelState';
+import { ApprovalCard } from '@/features/chat/components/ApprovalCard';
 import { Composer } from '@/features/chat/components/Composer';
 import { LiveTurn, MessageList } from '@/features/chat/components/MessageList';
 import {
@@ -57,12 +58,19 @@ export function ChatThread({
   const failed = latest?.status === 'error';
   const live = useLiveAnswer(latest?.variables.requestId);
   const messages = messagesQuery.data?.messages ?? [];
+  const pending = sessionId ? (messagesQuery.data?.pending_action ?? null) : null;
   const notFound = isApiError(messagesQuery.error) && messagesQuery.error.status === 404;
+
+  const newRequestId = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
   function submit(message: string) {
     onDraftChange('');
-    const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    send.mutate({ message, sessionId, requestId });
+    send.mutate({ message, sessionId, requestId: newRequestId() });
+  }
+
+  function decide(actionId: string, approved: boolean) {
+    const decision = { actionId, approved };
+    send.mutate({ message: '', sessionId, requestId: newRequestId(), decision });
   }
 
   // A new conversation gets its ID with the first answer: follow it.
@@ -121,17 +129,30 @@ export function ChatThread({
     body = (
       <Stack spacing={6}>
         <MessageList messages={messages} />
-        {sending && latest && (
+        {sending && latest && !latest.variables.decision && (
           <MessageList messages={[{ role: 'user', content: latest.variables.message }]} />
         )}
         {sending && <LiveTurn answer={live} />}
+        {pending && !sending && (
+          <ApprovalCard
+            action={pending}
+            onDecide={(approved) => decide(pending.action_id, approved)}
+          />
+        )}
         {failed && latest && (
           <Alert
             severity="error"
             action={
-              <Button color="inherit" size="small" onClick={() => submit(latest.variables.message)}>
-                Retry
-              </Button>
+              // An approval is not repeated blindly: the card returns if it is still waiting.
+              latest.variables.decision ? undefined : (
+                <Button
+                  color="inherit"
+                  size="small"
+                  onClick={() => submit(latest.variables.message)}
+                >
+                  Retry
+                </Button>
+              )
             }
           >
             {isApiError(latest.error) && latest.error.status === 503
@@ -156,8 +177,14 @@ export function ChatThread({
             value={draft}
             onChange={onDraftChange}
             onSubmit={(message) => submit(message)}
-            disabled={sending || notFound}
-            disabledReason={sending ? 'Waiting for the answer' : undefined}
+            disabled={sending || notFound || Boolean(pending)}
+            disabledReason={
+              sending
+                ? 'Waiting for the answer'
+                : pending
+                  ? 'Approve or reject the action first'
+                  : undefined
+            }
             autoFocus={autoFocus}
           />
         </Box>

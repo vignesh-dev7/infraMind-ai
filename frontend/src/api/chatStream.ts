@@ -18,21 +18,40 @@ function parseBlock(block: string): { event: string; data: unknown } | null {
   return event && data ? { event, data: JSON.parse(data) as unknown } : null;
 }
 
-export async function streamChat(
+export function streamChat(
   message: string,
   sessionId: string | undefined,
   cluster: string | undefined,
   onEvent: (event: ChatStreamEvent) => void,
 ): Promise<ChatResponse> {
   const query = cluster ? `?cluster=${encodeURIComponent(cluster)}` : '';
+  return readStream(`/chat/stream${query}`, { message, session_id: sessionId }, onEvent);
+}
+
+/** Approve or reject the waiting action. The backend uses the cluster that was shown. */
+export function confirmAction(
+  sessionId: string,
+  actionId: string,
+  approved: boolean,
+  onEvent: (event: ChatStreamEvent) => void,
+): Promise<ChatResponse> {
+  const body = { session_id: sessionId, action_id: actionId, approved };
+  return readStream('/chat/confirm', body, onEvent);
+}
+
+async function readStream(
+  path: string,
+  payload: object,
+  onEvent: (event: ChatStreamEvent) => void,
+): Promise<ChatResponse> {
   const abort = new AbortController();
   let idle = window.setTimeout(() => abort.abort(), IDLE_TIMEOUT_MS);
 
   try {
-    const response = await fetch(`${API_BASE}/chat/stream${query}`, {
+    const response = await fetch(`${API_BASE}${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message, session_id: sessionId }),
+      body: JSON.stringify(payload),
       signal: abort.signal,
     });
     if (!response.ok || !response.body) {

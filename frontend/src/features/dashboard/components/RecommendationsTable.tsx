@@ -14,6 +14,7 @@ import { StatusChip, type Status } from '@/components/StatusChip';
 import { useAssistant } from '@/features/assistant/assistantContext';
 import { PanelMenu } from '@/features/dashboard/components/PanelMenu';
 import { tableHeight } from '@/features/dashboard/components/tableHeight';
+import { enter } from '@/theme/motion';
 
 export interface Recommendation {
   id: string;
@@ -139,7 +140,7 @@ export function RecommendationsTable({
       {state ? (
         <Box sx={{ px: 4, pb: 3.5 }}>{state}</Box>
       ) : (
-        <Box sx={{ height: tableHeight(items.length) }}>
+        <Box sx={{ height: tableHeight(items.length), ...enter() }}>
           <DataGrid
             rows={items}
             columns={columns}

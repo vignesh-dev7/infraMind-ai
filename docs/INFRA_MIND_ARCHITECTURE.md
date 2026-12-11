@@ -987,7 +987,13 @@ The application should not be allowed to:
 - Delete namespaces.
 - Execute arbitrary commands.
 
-## 9.2 Future Controlled Operations
+## 9.2 Controlled Operations
+
+Implemented (11 December 2026), off unless `ACTIONS_ENABLED=true`: restart a deployment, change a container image, delete a pod that has a controller. Action calls go to a separate graph node that validates with a server-side dry run, pauses with LangGraph `interrupt()`, and executes only after `POST /api/v1/chat/confirm`. The approval applies to the cluster and arguments shown, can be used once (`action_audit` table), and protected namespaces are refused. Write permissions are a separate role, granted per namespace. Missing: user identity, so there are no per-user permissions yet.
+
+With `KUBECTL_ENABLED=true` an allowlist of `kubectl` commands (scale, rollout, set, apply, node maintenance and similar) goes through the same flow. No shell is involved.
+
+The flow it follows:
 
 If write operations are introduced:
 
@@ -1303,7 +1309,7 @@ Daily implementation progress belongs in:
 | Kubernetes deployment files | Written, not deployed |
 | Multi-cluster support | Cluster selection implemented; access control future |
 | Login through the host product | Planned |
-| Controlled remediation | Future |
+| Controlled actions with approval | Implemented, off by default; per-user permissions future |
 
 **Important:** Status is based on the latest known project snapshot and should be verified against the actual repository.
 

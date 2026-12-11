@@ -9,6 +9,12 @@ import { KpiStrip, type Kpi } from '@/features/dashboard/components/KpiStrip';
 import { NamespaceUsageChart } from '@/features/dashboard/components/NamespaceUsageChart';
 import { NodeUsageChart } from '@/features/dashboard/components/NodeUsageChart';
 import { PodPhaseChart } from '@/features/dashboard/components/PodPhaseChart';
+import {
+  BarsSkeleton,
+  ColumnsSkeleton,
+  DonutSkeleton,
+  RowsSkeleton,
+} from '@/features/dashboard/components/skeletons';
 import { RecommendationsTable } from '@/features/dashboard/components/RecommendationsTable';
 import { WarningEventsTable } from '@/features/dashboard/components/WarningEventsTable';
 import { useSelectedCluster } from '@/features/clusters/selection';
@@ -23,6 +29,7 @@ import {
 } from '@/features/dashboard/transform';
 import { useDashboardData, useDashboardRefresh } from '@/features/dashboard/useDashboardData';
 import { usePersistentState } from '@/hooks/usePersistentState';
+import { enter } from '@/theme/motion';
 import { formatRelativeTime } from '@/utils/format';
 
 const UNAVAILABLE: Pick<Kpi, 'value' | 'status'> = { value: '—', status: 'unknown' };
@@ -217,8 +224,25 @@ function Dashboard() {
         }
       />
 
-      <Box sx={{ display: 'grid', gap: 4 }}>
-        <KpiStrip items={[clusterKpi, nodesKpi, podsKpi, eventsKpi, recKpi]} />
+      <Box
+        sx={{
+          display: 'grid',
+          gap: 4,
+          '& > :nth-of-type(1)': enter(0),
+          '& > :nth-of-type(2)': enter(1),
+          '& > :nth-of-type(3)': enter(2),
+          '& > :nth-of-type(4)': enter(3),
+        }}
+      >
+        <KpiStrip
+          items={[
+            { ...clusterKpi, loading: q.health.isPending },
+            { ...nodesKpi, loading: q.health.isPending },
+            { ...podsKpi, loading: q.pods.isPending },
+            { ...eventsKpi, loading: q.events.isPending },
+            { ...recKpi, loading: q.recommendations.isPending },
+          ]}
+        />
 
         <Box sx={{ display: 'grid', gap: 4, gridTemplateColumns: { xs: '1fr', lg: '3fr 2fr' } }}>
           <NodeUsageChart
@@ -226,12 +250,17 @@ function Dashboard() {
             state={panelState(q.nodeMetrics, {
               title: 'Node metrics unavailable',
               hint: METRICS_HINT,
+              skeleton: <ColumnsSkeleton />,
             })}
           />
           <PodPhaseChart
             phases={podPhases}
             scope={scopeLabel}
-            state={panelState(q.pods, { title: 'Pods unavailable', height: 256 })}
+            state={panelState(q.pods, {
+              title: 'Pods unavailable',
+              height: 256,
+              skeleton: <DonutSkeleton />,
+            })}
           />
         </Box>
 
@@ -240,13 +269,18 @@ function Dashboard() {
           state={panelState(q.namespaceMetrics, {
             title: 'Namespace metrics unavailable',
             hint: METRICS_HINT,
+            skeleton: <BarsSkeleton />,
           })}
         />
 
         <Box sx={{ display: 'grid', gap: 4, gridTemplateColumns: { xs: '1fr', xl: '1fr 1fr' } }}>
           <WarningEventsTable
             events={events}
-            state={panelState(q.events, { title: 'Events unavailable', height: 200 })}
+            state={panelState(q.events, {
+              title: 'Events unavailable',
+              height: 200,
+              skeleton: <RowsSkeleton />,
+            })}
           />
           <RecommendationsTable
             items={recommendations}
@@ -254,6 +288,7 @@ function Dashboard() {
               title: 'Recommendations unavailable',
               hint: METRICS_HINT,
               height: 200,
+              skeleton: <RowsSkeleton />,
             })}
           />
         </Box>

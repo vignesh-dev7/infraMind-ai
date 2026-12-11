@@ -1,9 +1,11 @@
+import DeleteOutlined from '@mui/icons-material/DeleteOutlined';
 import UploadFileOutlined from '@mui/icons-material/UploadFileOutlined';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import Chip from '@mui/material/Chip';
+import IconButton from '@mui/material/IconButton';
 import MenuItem from '@mui/material/MenuItem';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
@@ -91,6 +93,11 @@ function UploadForm() {
 
 /** The documents the assistant can cite, and upload when it is enabled. */
 export function KnowledgePage() {
+  const queryClient = useQueryClient();
+  const remove = useMutation({
+    mutationFn: knowledgeApi.remove,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['knowledge'] }),
+  });
   const documents = useQuery({
     queryKey: ['knowledge'],
     queryFn: ({ signal }) => knowledgeApi.list(signal),
@@ -110,6 +117,8 @@ export function KnowledgePage() {
               Upload is turned off. Set KNOWLEDGE_UPLOAD_ENABLED=true on the backend to allow it.
             </Alert>
           ))}
+
+        {remove.isError && <Alert severity="error">{errorMessage(remove.error)}</Alert>}
 
         {documents.data && (
           <Card>
@@ -133,6 +142,20 @@ export function KnowledgePage() {
                   </Typography>
                 </Box>
                 {document.uploaded && <Chip size="small" variant="outlined" label="uploaded" />}
+                {document.uploaded && documents.data.upload_enabled && (
+                  <IconButton
+                    size="small"
+                    aria-label={`Delete ${document.title}`}
+                    disabled={remove.isPending}
+                    onClick={() => {
+                      if (window.confirm(`Delete ${document.source}?`)) {
+                        remove.mutate(document.source);
+                      }
+                    }}
+                  >
+                    <DeleteOutlined fontSize="small" />
+                  </IconButton>
+                )}
               </Box>
             ))}
           </Card>

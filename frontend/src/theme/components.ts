@@ -27,6 +27,14 @@ export function buildComponents(theme: Theme): Components<Theme> {
           scrollbarColor: `${palette.border.strong} transparent`,
         },
         'code, pre, kbd': { fontFamily: fonts.mono },
+        '@media (prefers-reduced-motion: reduce)': {
+          '*, *::before, *::after': {
+            animationDuration: '0.01ms !important',
+            animationDelay: '0ms !important',
+            animationIterationCount: '1 !important',
+            transitionDuration: '0.01ms !important',
+          },
+        },
       },
     },
     MuiPaper: {

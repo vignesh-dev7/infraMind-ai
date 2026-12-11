@@ -95,3 +95,26 @@ def upload_document(upload: Upload):
             raise HTTPException(503, "The document could not be indexed. It was not saved.")
 
     return {"source": source, "title": document.metadata["title"]}
+
+
+@router.delete("/knowledge/documents/{folder}/{filename}", status_code=204)
+def delete_document(folder: str, filename: str):
+    """Delete an uploaded document. Shipped documents cannot be deleted."""
+    if not RAGConfig.UPLOAD_ENABLED:
+        raise HTTPException(403, "Upload is disabled. Set KNOWLEDGE_UPLOAD_ENABLED=true.")
+    if folder not in FOLDERS.values() or not NAME_RE.match(filename):
+        raise HTTPException(404, "No such uploaded document")
+
+    source = f"{folder}/{filename}"
+    target = RAGConfig.UPLOAD_DIR / source
+    with _lock:
+        if not target.is_file():
+            raise HTTPException(404, "No such uploaded document")
+        content = target.read_text(encoding="utf-8")
+        target.unlink()
+        try:
+            ingest()  # removes the chunks of files that are gone
+        except Exception:
+            logger.exception("Ingestion failed after deleting %s", source)
+            target.write_text(content, encoding="utf-8")
+            raise HTTPException(503, "The document could not be removed from the index.")

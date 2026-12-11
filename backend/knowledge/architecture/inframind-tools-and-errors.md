@@ -4,7 +4,7 @@ doc_type: architecture
 category: platform
 tags: [inframind, tools, errors, metrics, recommendations, troubleshooting, services, knowledge-base]
 resources: [Pod, Node, Deployment, Event, Namespace, Service]
-last_verified: 2026-12-10
+last_verified: 2026-12-11
 ---
 
 # InfraMind Tools and Error Categories
@@ -12,6 +12,8 @@ last_verified: 2026-12-10
 ## Cluster, node and workload tools
 
 InfraMind's cluster, node and workload tools read basic cluster state for the agent. `cluster_health_tool` returns the Kubernetes version, the total, ready and unhealthy node counts, and a `cluster_status` of `Healthy` when every node is Ready or `Degraded` otherwise, plus each node's name, status, kubelet version and architecture. `nodes_tool` returns every node with its Ready status, version, architecture, operating system, and CPU, memory and pod capacity and allocatable values. `pods_tool` takes an optional namespace and returns each pod's phase, node, restart count, creation time and per-container state, such as Running, CrashLoopBackOff, ImagePullBackOff or OOMKilled. `deployments_tool` takes an optional namespace and returns desired, ready, available, updated and unavailable replicas, a `Healthy` or `Degraded` status, the update strategy, container images and the Deployment conditions with reason and message. `events_tool` takes an optional namespace and event type (for example `Warning`) and returns events newest first with reason, message, count, timestamps and the involved object's kind and name. `services_tool` takes an optional namespace and returns each Service's type, ports, target ports and selector, plus the number and names of the ready and not-ready pods behind it, which shows at once whether a Service has any endpoints.
+
+`pod_logs_tool` reads the last lines of one pod's log, up to 200 lines, including the previous run of a crashed container. Log text is sent to the AI provider.
 
 ## Metrics tools
 

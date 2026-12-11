@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from app.tools.kubernetes import ai_tools
 from app import main
 from app.api import knowledge
 from app.rag.config import RAGConfig
@@ -83,3 +84,38 @@ def test_failed_indexing_keeps_nothing(upload_dirs, monkeypatch):
     monkeypatch.setattr(knowledge, "ingest", broken)
     assert upload().status_code == 503
     assert not (upload_dirs / "runbooks" / "disk-full.md").exists()
+
+
+def test_delete_removes_uploads_only(upload_dirs):
+    url = "/api/v1/knowledge/documents/runbooks/"
+    assert upload().status_code == 201
+    assert client.delete(url + "oomkilled.md").status_code == 404  # shipped
+    assert client.delete(url + "disk-full.md").status_code == 204
+    assert not (upload_dirs / "runbooks" / "disk-full.md").exists()
+    assert client.delete(url + "disk-full.md").status_code == 404
+
+
+def test_failed_removal_keeps_the_document(upload_dirs, monkeypatch):
+    assert upload().status_code == 201
+
+    def broken():
+        raise RuntimeError("qdrant down")
+
+    monkeypatch.setattr(knowledge, "ingest", broken)
+    assert client.delete("/api/v1/knowledge/documents/runbooks/disk-full.md").status_code == 503
+    assert (upload_dirs / "runbooks" / "disk-full.md").exists()
+
+
+def test_log_tool_limits_what_it_returns(monkeypatch):
+    asked = []
+
+    def fake(namespace, pod_name, container, tail_lines, previous):
+        asked.append(tail_lines)
+        return {"logs": "x" * 50_000 + "end"}
+
+    monkeypatch.setattr(ai_tools, "get_pod_logs", fake)
+    result = ai_tools.pod_logs_tool.invoke(
+        {"namespace": "a", "pod_name": "b", "tail_lines": 100_000}
+    )
+    assert asked == [ai_tools.MAX_LOG_LINES]
+    assert len(result["logs"]) == ai_tools.MAX_LOG_CHARS and result["logs"].endswith("end")

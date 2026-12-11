@@ -31,11 +31,11 @@ function errorHint(error: unknown, fallbackHint?: string): string | undefined {
  */
 export function panelState(
   query: Pick<UseQueryResult, 'isPending' | 'isError' | 'error' | 'data'>,
-  options: { title: string; hint?: string; height?: number },
+  options: { title: string; hint?: string; height?: number; skeleton?: ReactNode },
 ): ReactNode | null {
   const height = options.height ?? 240;
   if (query.isPending) {
-    return <Skeleton variant="rounded" height={height} sx={{ mt: 2 }} />;
+    return options.skeleton ?? <Skeleton variant="rounded" height={height} sx={{ mt: 2 }} />;
   }
   // Keep showing the last good data when a background refresh fails.
   if (query.isError && query.data === undefined) {

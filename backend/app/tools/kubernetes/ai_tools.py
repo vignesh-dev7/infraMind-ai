@@ -2,7 +2,7 @@ from langchain_core.tools import tool
 
 from app.tools.kubernetes.cluster import get_cluster_health
 from app.tools.kubernetes.nodes import get_nodes
-from app.tools.kubernetes.pods import get_pods
+from app.tools.kubernetes.pods import get_pod_logs, get_pods
 from app.tools.kubernetes.deployments import get_deployments
 from app.tools.kubernetes.events import get_events
 from app.tools.kubernetes.services import get_services
@@ -99,6 +99,29 @@ def services_tool(namespace: str = None) -> dict:
     not route traffic, returns connection refused, or has no endpoints."""
     return get_services(namespace, include_endpoints=True)
 
+# Keeps one noisy pod from filling the model's context.
+MAX_LOG_LINES = 200
+MAX_LOG_CHARS = 20_000
+
+
+@tool
+def pod_logs_tool(
+    namespace: str,
+    pod_name: str,
+    container: str = None,
+    tail_lines: int = 50,
+    previous: bool = False,
+) -> dict:
+    """Read the last log lines of a pod. Give container if the pod has more than
+    one, and previous=true for the run before the last restart (crashes). Find
+    the exact pod name with pods_tool first."""
+    lines = max(1, min(tail_lines, MAX_LOG_LINES))
+    result = get_pod_logs(namespace, pod_name, container, lines, previous)
+    # The newest lines matter most, so cut from the start.
+    result["logs"] = (result["logs"] or "")[-MAX_LOG_CHARS:]
+    return result
+
+
 KUBERNETES_TOOLS = [
     cluster_health_tool,
     nodes_tool,
@@ -113,4 +136,5 @@ KUBERNETES_TOOLS = [
     pod_resource_health_tool,
     pod_resource_config_tool,
     services_tool,
+    pod_logs_tool,
 ]

@@ -2,6 +2,7 @@ import Box from '@mui/material/Box';
 import { Outlet, useLocation } from 'react-router-dom';
 
 import { NavRail } from '@/app/layout/NavRail';
+import { PageProgress } from '@/app/layout/PageProgress';
 import { TopBar } from '@/app/layout/TopBar';
 import { isChatPath } from '@/app/paths';
 import { AssistantDrawer } from '@/features/assistant/components/AssistantDrawer';
@@ -23,6 +24,7 @@ export function AppShell() {
 
       <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         <TopBar />
+        <PageProgress />
         <Box component="main" sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
           <Box
             sx={{

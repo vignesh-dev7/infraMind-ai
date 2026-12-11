@@ -3,7 +3,7 @@
 ## Before you deploy
 
 - **InfraMind has no login.** Anyone who reaches it can read all conversations. Keep it private, or put it behind your product's authentication. The product's existing role-based login can be connected later (not built yet).
-- Cluster access is read-only.
+- Cluster access is read-only unless `ACTIONS_ENABLED=true`. Leave it off until there is a login, or anyone who reaches InfraMind can approve changes. To use it, also grant `backend/knowledge-tools/inframind-operator-rbac.yaml` per namespace.
 - Questions, tool results and documentation are sent to the AI provider.
 
 ## Option 1: Docker Compose

@@ -9,6 +9,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from pydantic import BaseModel, Field
 
 from app.agents.graph import agent_graph
+from app.persistence import action_audit
 from app.persistence.checkpoint import checkpointer
 from app.persistence.conversation_store import (
     ConversationExistsError,
@@ -54,6 +55,7 @@ class ChatMessage(BaseModel):
 class ConversationMessages(BaseModel):
     session_id: str
     messages: list[ChatMessage]
+    pending_action: Optional[dict] = None  # waiting for approval
 
 
 # ---------- Helpers ----------
@@ -85,6 +87,12 @@ def _text(content: Any) -> str:
 
 
 # ---------- Endpoints ----------
+
+@router.get("/actions")
+def list_actions(limit: int = Query(default=50, ge=1, le=200)):
+    """Approved and rejected actions, newest first."""
+    return {"actions": action_audit.recent(limit)}
+
 
 @router.post(
     "/conversations",
@@ -155,7 +163,11 @@ def get_conversation_messages(
                 "tool_name": msg.name,
             })
 
-    return {"session_id": session_id, "messages": messages}
+    return {
+        "session_id": session_id,
+        "messages": messages,
+        "pending_action": state.interrupts[0].value if state.interrupts else None,
+    }
 
 
 @router.patch("/conversations/{session_id}", response_model=Conversation)

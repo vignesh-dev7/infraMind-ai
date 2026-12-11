@@ -133,10 +133,21 @@ export interface KnowledgeList {
 
 // ---- Chat and conversations ----------------------------------------------
 
+/** A cluster change waiting for the user to approve it. */
+export interface PendingAction {
+  action_id: string;
+  action: string;
+  cluster: string;
+  namespace: string;
+  target: string;
+  summary: string;
+}
+
 export interface ChatResponse {
   session_id: string;
   query: string;
   response: string;
+  pending_action?: PendingAction | null;
 }
 
 export interface Conversation {
@@ -163,4 +174,5 @@ export interface ChatMessage {
 export interface ConversationMessages {
   session_id: string;
   messages: ChatMessage[];
+  pending_action?: PendingAction | null;
 }
