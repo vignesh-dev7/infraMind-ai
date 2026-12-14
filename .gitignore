@@ -20,3 +20,7 @@ dist/
 backend/knowledge-uploads/
 deploy/kubeconfig
 deploy/aws/kubeconfig
+deploy/aws/push.env
+deploy/aws/server.env
+deploy/aws/release.env
+*.swp

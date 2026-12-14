@@ -1,5 +1,6 @@
 # InfraMind on a server: images come from AWS ECR, no source code needed.
-# Setup steps: README.md in this folder.
+# The .env beside this file is written by server-setup.sh.
+# Guide: docs/AWS_DEPLOYMENT.md
 #
 #   docker compose pull && docker compose up -d
 

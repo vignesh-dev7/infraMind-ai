@@ -27,6 +27,10 @@ docker compose --profile app --profile postgres up -d --build
 
 (With Minikube, add the two `-f` options from the README.) Existing SQLite conversations are not copied across.
 
+### Images from AWS ECR
+
+To run the Compose stack on a server that pulls its images from AWS, see [AWS_DEPLOYMENT.md](AWS_DEPLOYMENT.md).
+
 ## Option 2: Kubernetes
 
 The files in `deploy/kubernetes/` run InfraMind inside the cluster it watches, with a read-only service account, SQLite and one backend replica.
