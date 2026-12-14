@@ -4,6 +4,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     DATABASE_URL=sqlite:////data/inframind.sqlite KNOWLEDGE_UPLOAD_DIR=/data/knowledge-uploads
 WORKDIR /app
 
+# kubectl for the guarded commands (KUBECTL_ENABLED). Keep it within one minor
+# version of your clusters; the version is set in install_kubectl.py.
+COPY install_kubectl.py /tmp/
+RUN python /tmp/install_kubectl.py && rm /tmp/install_kubectl.py && kubectl version --client
+
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 

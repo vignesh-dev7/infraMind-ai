@@ -303,7 +303,7 @@ For PostgreSQL, set `DATABASE_URL=postgresql://user:password@host:5432/inframind
 
 Set `ACTIONS_ENABLED=true` to let the assistant propose restarting a deployment, changing a container image or deleting a pod. The chat shows the exact change with **Approve** and **Reject**; nothing runs before you approve. Each request is checked with a server-side dry run, decisions are recorded (`GET /api/v1/actions`), and `ACTIONS_PROTECTED_NAMESPACES` (default `kube-system,kube-public,kube-node-lease,inframind`) cannot be changed.
 
-Add `KUBECTL_ENABLED=true` for guarded `kubectl` commands: scale, rollout restart/undo/pause/resume, set image/resources/env, label, annotate, delete job, create job from a CronJob, apply a manifest, cordon, uncordon and drain. There is no shell: `exec`, deleting other resources, extra connection flags, Secrets, RBAC and privileged or host-access manifests are refused. It needs `kubectl` where the backend runs; the Docker image does not include it yet.
+Add `KUBECTL_ENABLED=true` for guarded `kubectl` commands: scale, rollout restart/undo/pause/resume, set image/resources/env, label, annotate, delete job, create job from a CronJob, apply a manifest, cordon, uncordon and drain. There is no shell: `exec`, deleting other resources, extra connection flags, Secrets, RBAC and privileged or host-access manifests are refused. It needs `kubectl` where the backend runs; the backend Docker image includes it (version set in `backend/install_kubectl.py`).
 
 InfraMind has no login, so **anyone who can open it can approve**. With a read-only kubeconfig, also grant `backend/knowledge-tools/inframind-operator-rbac.yaml` in each namespace you want it to change (instructions in the file).
 

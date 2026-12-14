@@ -596,7 +596,8 @@ Status: Done 11 Dec 2026 (written by Claude).
 - Manifests: limited kinds and API versions; no Secrets, RBAC, namespaces or host access; applied exactly as checked.
 - Decided: no open shell while there is no login. `exec` is not allowed.
 - Checks: 68 offline tests; on Minikube, scale, set resources, rollout undo, apply a ConfigMap and a `kube-system` refusal through the real model.
-- Not done: `kubectl` in the Docker image; cordon and drain not run against a cluster; restricted-role test.
+- `kubectl` added to the backend image on 14 Dec 2026 (`backend/install_kubectl.py`, v1.37.4, checksum-verified; image built and `kubectl version --client` run in it, no cluster command from the container).
+- Not done: cordon and drain not run against a cluster; restricted-role test.
 
 ## 4.31 Pod Logs Tool and Loading Experience
 
@@ -829,7 +830,6 @@ InfraMind builds no user accounts. At real deployment it will verify the identit
 | Item | Notes |
 |---|---|
 | Rate limiting | None today; anyone with access can use up the Gemini quota. |
-| kubectl in the Docker image | Guarded kubectl does not work in Docker or Kubernetes deployments without it. |
 | Per-user permissions | Kubernetes impersonation so cluster RBAC decides. Needs login. |
 | Cluster access control and comparison | Limit clusters by role; compare clusters in one question. |
 | Action history in the web app | `GET /api/v1/actions` exists; no page for it. |
@@ -960,7 +960,7 @@ npm run lint && npm run format:check && npm run build     # from frontend/
 | Tests and CI | 69 offline tests; workflow added |
 | Logging, readiness, metrics | Completed |
 | Login | Pending, from the host product |
-| Controlled cluster actions and guarded kubectl | Built, off by default; no per-user permissions |
+| Controlled cluster actions and guarded kubectl | Built, off by default; no per-user permissions; `kubectl` in the backend image since 14 Dec |
 | Delete uploaded documents | Built |
 
 ---
