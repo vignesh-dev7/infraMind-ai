@@ -1,9 +1,9 @@
 import Box from '@mui/material/Box';
-import { useTheme } from '@mui/material/styles';
 
-/** Geometric InfraMind mark: a hexagon (cluster) around a node (insight). */
+import { brandMark } from '@/theme/tokens';
+
+/** InfraMind mark, a signal hub: cluster signals (outer nodes) flowing into one mind. */
 export function BrandMark({ size = 24 }: { size?: number }) {
-  const theme = useTheme();
   return (
     <Box
       component="svg"
@@ -11,15 +11,18 @@ export function BrandMark({ size = 24 }: { size?: number }) {
       sx={{ width: size, height: size, flexShrink: 0, display: 'block' }}
       aria-hidden
     >
-      <rect width="32" height="32" rx="7" fill={theme.palette.primary.main} />
+      <rect width="32" height="32" rx="7" fill={brandMark.tile} />
       <path
-        d="M16 6.5 24.2 11.25v9.5L16 25.5 7.8 20.75v-9.5Z"
-        fill="none"
-        stroke={theme.palette.primary.contrastText}
-        strokeWidth="2"
-        strokeLinejoin="round"
+        d="M16 17.5V7.9M16 17.5l7.6 4.9M16 17.5l-7.6 4.9"
+        stroke={brandMark.ink}
+        strokeWidth="1.4"
       />
-      <circle cx="16" cy="16" r="3" fill={theme.palette.primary.contrastText} />
+      <g fill="none" stroke={brandMark.ink} strokeWidth="1.6">
+        <circle cx="16" cy="5" r="2.2" />
+        <circle cx="26" cy="24" r="2.2" />
+        <circle cx="6" cy="24" r="2.2" />
+      </g>
+      <circle cx="16" cy="17.5" r="3.8" fill={brandMark.ink} />
     </Box>
   );
 }

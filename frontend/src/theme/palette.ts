@@ -7,7 +7,8 @@ function buildPalette(t: SchemeTokens, mode: 'light' | 'dark'): PaletteOptions {
     mode,
     primary: { main: t.accent.main, dark: t.accent.hover, contrastText: t.accent.contrastText },
     success: { main: t.status.healthy },
-    warning: { main: t.status.warning },
+    // Dark ink: white on the light-theme amber is hard to read.
+    warning: { main: t.status.warning, contrastText: '#121821' },
     error: { main: t.status.critical },
     info: { main: t.status.info },
     background: { default: t.background.canvas, paper: t.background.surface },

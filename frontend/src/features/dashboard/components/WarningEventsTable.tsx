@@ -64,7 +64,7 @@ export function WarningEventsTable({
         <Chip
           label={value as string}
           variant="outlined"
-          sx={{ color: 'status.warning', borderColor: 'border.strong', fontFamily: 'inherit' }}
+          sx={{ color: 'status.warningText', borderColor: 'border.strong', fontFamily: 'inherit' }}
         />
       ),
     },

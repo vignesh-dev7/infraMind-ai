@@ -33,6 +33,7 @@ export function ToolsUsed({ tools }: { tools: ToolUse[] }) {
               size="small"
               variant="outlined"
               color={tool.failed ? 'warning' : 'default'}
+              sx={tool.failed ? { color: 'status.warningText' } : undefined}
               label={tool.failed ? `${toolLabel(tool.name)} (failed)` : toolLabel(tool.name)}
             />
           ))}

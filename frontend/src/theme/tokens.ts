@@ -53,6 +53,9 @@ const blue = {
   700: '#184BAA',
 } as const;
 
+/** The logo keeps one look in both colour schemes. Also in index.html and favicon.svg. */
+export const brandMark = { tile: blue[600], ink: '#FFFFFF' } as const;
+
 export interface SchemeTokens {
   background: { canvas: string; surface: string; raised: string; sunken: string };
   border: { subtle: string; strong: string };
@@ -61,6 +64,8 @@ export interface SchemeTokens {
   status: {
     healthy: string;
     warning: string;
+    /** Amber that stays readable as text on a surface. */
+    warningText: string;
     critical: string;
     info: string;
     unknown: string;
@@ -77,7 +82,7 @@ export const darkTokens: SchemeTokens = {
     sunken: '#0B0D10',
   },
   border: { subtle: neutral[800], strong: neutral[700] },
-  text: { primary: '#E7EBF0', secondary: neutral[400], muted: neutral[500] },
+  text: { primary: '#E7EBF0', secondary: neutral[400], muted: '#818C9A' },
   accent: {
     main: blue[400],
     hover: blue[300],
@@ -87,11 +92,12 @@ export const darkTokens: SchemeTokens = {
   status: {
     healthy: '#3DBE84',
     warning: '#E9A93A',
+    warningText: '#E9A93A',
     critical: '#F0645F',
     info: blue[400],
     unknown: neutral[500],
   },
-  chart: ['#5C97F7', '#3DBDB4', '#E9A93A', '#A68BF5', '#EF7BA5', '#8FA3B8'],
+  chart: ['#4F8AEE', '#1F9E95', '#B9821E', '#9277E8', '#D4628C'],
 };
 
 export const lightTokens: SchemeTokens = {
@@ -102,7 +108,7 @@ export const lightTokens: SchemeTokens = {
     sunken: neutral[100],
   },
   border: { subtle: neutral[200], strong: neutral[300] },
-  text: { primary: '#121821', secondary: neutral[600], muted: neutral[500] },
+  text: { primary: '#121821', secondary: neutral[600], muted: '#626D7B' },
   accent: {
     main: blue[600],
     hover: blue[700],
@@ -111,10 +117,11 @@ export const lightTokens: SchemeTokens = {
   },
   status: {
     healthy: '#1E8E5A',
-    warning: '#B7791F',
+    warning: '#BC8800',
+    warningText: '#8A5A00',
     critical: '#CF3B37',
     info: blue[600],
     unknown: neutral[500],
   },
-  chart: ['#1F5FD6', '#16958C', '#C98712', '#7A5AE0', '#D1497D', '#5F7388'],
+  chart: ['#1F5FD6', '#16958C', '#C98712', '#7A5AE0', '#D1497D'],
 };

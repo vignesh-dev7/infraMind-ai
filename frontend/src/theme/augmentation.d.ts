@@ -5,14 +5,28 @@ declare module '@mui/material/styles' {
     border: { subtle: string; strong: string };
     surface: { raised: string; sunken: string };
     accent: { subtle: string };
-    status: { healthy: string; warning: string; critical: string; info: string; unknown: string };
+    status: {
+      healthy: string;
+      warning: string;
+      warningText: string;
+      critical: string;
+      info: string;
+      unknown: string;
+    };
     chart: string[];
   }
   interface PaletteOptions {
     border?: { subtle: string; strong: string };
     surface?: { raised: string; sunken: string };
     accent?: { subtle: string };
-    status?: { healthy: string; warning: string; critical: string; info: string; unknown: string };
+    status?: {
+      healthy: string;
+      warning: string;
+      warningText: string;
+      critical: string;
+      info: string;
+      unknown: string;
+    };
     chart?: string[];
   }
   interface TypographyVariants {

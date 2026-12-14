@@ -1,10 +1,9 @@
-import AutoAwesomeOutlined from '@mui/icons-material/AutoAwesomeOutlined';
 import Box from '@mui/material/Box';
-import CircularProgress from '@mui/material/CircularProgress';
 import Typography from '@mui/material/Typography';
 import { useEffect, useState } from 'react';
 
 import type { ChatMessage } from '@/api/types';
+import { LivingCube } from '@/components/LivingCube';
 import { MarkdownMessage } from '@/features/chat/components/MarkdownMessage';
 import { ToolsUsed } from '@/features/chat/components/ToolsUsed';
 import type { LiveAnswer } from '@/features/chat/liveAnswer';
@@ -33,32 +32,10 @@ function UserBubble({ content }: { content: string }) {
   );
 }
 
-function AssistantAvatar() {
-  return (
-    <Box
-      sx={{
-        width: 26,
-        height: 26,
-        flexShrink: 0,
-        display: 'grid',
-        placeItems: 'center',
-        borderRadius: 1.5,
-        border: 1,
-        borderColor: 'border.subtle',
-        bgcolor: 'surface.raised',
-        color: 'primary.main',
-        mt: 0.25,
-      }}
-    >
-      <AutoAwesomeOutlined sx={{ fontSize: 14 }} />
-    </Box>
-  );
-}
-
 function AssistantTurn({ content, tools }: { content: string; tools: ToolUse[] }) {
   return (
     <Box sx={{ display: 'flex', gap: 3, minWidth: 0 }}>
-      <AssistantAvatar />
+      <LivingCube still />
       <Box sx={{ flex: 1, minWidth: 0 }}>
         {tools.length > 0 && <ToolsUsed tools={tools} />}
         <MarkdownMessage content={content} />
@@ -81,8 +58,7 @@ function Progress({ activity }: { activity: string }) {
 
   return (
     <Box sx={{ display: 'flex', gap: 3, alignItems: 'center' }} role="status" aria-live="polite">
-      <AssistantAvatar />
-      <CircularProgress size={14} thickness={5} />
+      <LivingCube />
       <Typography variant="body2" color="text.secondary">
         {activity}
       </Typography>
