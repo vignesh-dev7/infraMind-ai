@@ -19,3 +19,4 @@ dist/
 *.kubeconfig
 backend/knowledge-uploads/
 deploy/kubeconfig
+deploy/aws/kubeconfig
