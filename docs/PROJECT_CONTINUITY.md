@@ -3,9 +3,10 @@
 
 **Document Type:** Development Handover and Progress Tracker  
 **Project:** InfraMind AI  
-**Last Updated:** 11 December 2026  
+**Last Updated:** 14 December 2026  
 **Current Phase:** Phases 1–5 done; 6, 7 and 8 built except the items in Section 9  
-**Current Status:** Active development. Code is on `main`. Not yet done: full browser review, a real Kubernetes deployment, login through the host product.
+**Current Status:** Active development. The latest work is on branch `kubrion-ui-pods-logs` (commit `b9df03c`, pushed, not yet merged into `main`). Not yet done: a Kubernetes deployment of InfraMind itself, login through the host product.  
+**Product name:** the web app and assistant show **Kubrion** (14 Dec 2026). The repository, folders, containers, images, storage keys and metrics keep the name InfraMind.
 
 ---
 
@@ -607,6 +608,40 @@ Status: Done 11 Dec 2026 (written by Claude).
 - UI: launch screen in `index.html` and `LaunchScreen.tsx`, top progress bar, panel-shaped skeletons, entrance transitions, number count-up; respects reduced motion.
 - Checks: build and lint; screenshots of the launch screen and loaded dashboard. Skeletons and motion not captured; the developer reported it looks good.
 
+## 4.32 AWS ECR Deployment (Docker on a server)
+
+Status: Built 14 Dec 2026 (written by Claude). Images pushed to ECR once; the server stack has not run yet.
+
+- `deploy/aws/`: `push-images.sh`, `deploy.sh`, `server-setup.sh`, `export-repo.sh`, server `compose.yaml`, example env files. Guide: `docs/AWS_DEPLOYMENT.md`.
+- The server files are also in a separate repository, `vignesh-dev7/inframind-deploy` (branch `existing-docker-fix`, pushed, not merged). Edit them here, then run `export-repo.sh`.
+- `server-setup.sh` never replaces or upgrades an existing Docker. It adds only the Compose plugin if missing, and stops without changes if Docker is older than 20.10.10. Tested with stand-ins for `docker` and `apt`, not on a server.
+- The developer's real server has Docker 20.10.7 with live containers, so this path is not usable there.
+- ECR images are from commit `85788f7`, before the changes in 4.33–4.35. Run `push-images.sh` again before deploying.
+
+## 4.33 Pods Page, Live Logs and Dashboard Views
+
+Status: Done 14 Dec 2026 (written by Claude). Checked against a real single-node K3s cluster (40 pods, 8 namespaces).
+
+- `GET /api/v1/pods/{namespace}/{pod_name}/logs/stream` (`app/tools/kubernetes/log_stream.py`): follows a log as server-sent events (`lines`, then `end` or `error`), keep-alive every 15 s, at most 10 open streams, the Kubernetes connection is closed when the browser leaves.
+- `/pods` page: namespaces with pod and problem counts, searchable table, log panel with container choice, pause, filter, logs from before a restart, and "Ask Kubrion". The panel keeps the latest 3000 lines.
+- Overview "Pods by namespace": **Cards** (one square per pod) or **Web** (draggable graph, `features/dashboard/components/PodWeb.tsx` and `webPhysics.ts`), with a "Needs attention" filter. The choice is remembered.
+- Logs can contain secrets or customer data and there is no login: keep the app private. Logs go to the AI provider only when the assistant is asked about them.
+
+## 4.34 Name and Visual Changes
+
+Status: Done 14 Dec 2026 (written by Claude).
+
+- Visible name changed to Kubrion, including the knowledge documents (re-indexed) and the system prompt.
+- Sidebar: version under the name, description as a tooltip, cluster connection card and copyright at the bottom.
+- Signal-hub logo, cube avatar (blue when the answer is complete, grey while working), search icons, sliding log panel.
+
+## 4.35 Phone Layout
+
+Status: Done 14 Dec 2026 (written by Claude). Checked with 390 px headless screenshots.
+
+- Slide-out menu below `md` (there was no navigation on phones before), wrapping toolbars and panel headers, two columns in the pods table, full-width log panel, taller web view, room below content for the assistant button.
+- Not checked by touch: opening the menu, the assistant panel, dragging in the web view. The events and recommendations tables scroll sideways.
+
 ---
 
 # 5. Current Repository Structure
@@ -632,6 +667,7 @@ infraMind-ai/
 │   ├── src/                     api/, app/, components/, theme/, features/ (dashboard,
 │   │                            chat, assistant, clusters, knowledge)
 │   └── Dockerfile, nginx.conf, package.json
+├── deploy/aws/                  ECR push, server setup and deploy scripts
 ├── deploy/kubernetes/           kustomize files
 ├── docs/                        architecture, continuity, DEPLOYMENT.md
 ├── .github/workflows/ci.yml
@@ -653,6 +689,7 @@ All `/api/v1` endpoints accept `?cluster=<context>`.
 | `/api/v1/clusters` | Configured clusters and the default |
 | `/api/v1/cluster/health`, `/nodes`, `/namespaces`, `/pods`, `/deployments`, `/events`, `/services` | Cluster reads |
 | `/api/v1/pods/{namespace}/{pod_name}/logs` | Pod logs |
+| `/api/v1/pods/{namespace}/{pod_name}/logs/stream` | Live pod logs (server-sent events) |
 | `/api/v1/metrics/nodes`, `/pods`, `/namespaces` | Metrics (`namespaces` takes `?namespace=`) |
 | `/api/v1/health/nodes`, `/pods`, `/resources` | Resource health |
 | `/api/v1/recommendations/resources` | Recommendations |
@@ -812,13 +849,15 @@ InfraMind builds no user accounts. At real deployment it will verify the identit
 ## 9.1 Verify what is built
 
 1. GitHub Actions: confirm the CI run on `main` is green (not checked from the development session).
-2. Browser review: skeletons and transitions; approval card (approve and reject); delete button on the Knowledge page; dashboard in light mode; namespace filter; metrics-server disabled; backend stopped; "Tools used"; narrow window.
+2. Browser review: approval card (approve and reject); delete button on the Knowledge page; dashboard, Pods page and web view in light mode; metrics-server disabled; backend stopped; touch use on a real phone.
 3. Upload one runbook with upload enabled, then delete it.
 4. Cordon and drain: not run against a cluster (do not drain a single-node cluster).
 5. Try the write role (`inframind-operator-rbac.yaml`) with a restricted kubeconfig.
 6. Deploy `deploy/kubernetes/` to a cluster (`docs/DEPLOYMENT.md`).
-7. Try the Docker stack with the read-only kubeconfig, and with the `postgres` profile.
+7. Try the Docker stack with the `postgres` profile. (The read-only kubeconfig path was run against a real cluster on 14 Dec.)
 8. Two real clusters, and EKS, AKS or GKE.
+9. Merge `kubrion-ui-pods-logs` into `main`, and `existing-docker-fix` into `main` of the deploy repository.
+10. Run `server-setup.sh` on a server with a new enough Docker, or deploy with the Kubernetes files to the real K3s cluster.
 
 ## 9.2 Before real deployment
 
@@ -834,6 +873,7 @@ InfraMind builds no user accounts. At real deployment it will verify the identit
 | Cluster access control and comparison | Limit clusters by role; compare clusters in one question. |
 | Action history in the web app | `GET /api/v1/actions` exists; no page for it. |
 | LLM fallback model | For provider outages. |
+| Frontend tests | There are none; only typecheck, lint and build. |
 | Other LLM providers | `openai`, `anthropic`, `ollama` still raise `NotImplementedError`. |
 | RAG result diversity | Group by `source` or MMR if answers feel narrow. |
 
@@ -870,6 +910,35 @@ docker compose --profile app stop          # stop; "down" also removes container
 
 Needs `deploy/kubeconfig` (README, "Run with Docker"). `FRONTEND_BIND=0.0.0.0` is needed to open it from Windows when using WSL in NAT mode. Web app: http://localhost:3000.
 
+## Stop and start the containers
+
+From the repository root:
+
+```bash
+docker compose --profile app stop     # stop; containers and data are kept
+docker compose --profile app start    # start them again
+docker compose --profile app down     # remove containers; data volumes are kept
+```
+
+`down -v` also deletes conversations and the vector database. After changing code, use `up -d --build`, not `start`.
+
+## Against a real cluster through an SSH tunnel
+
+Used when SSH to the server works but its API port (6443) is blocked. Keep the tunnel open in its own terminal:
+
+```bash
+ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
+  -L <compose-gateway-ip>:16443:<address-k3s-listens-on>:6443 <user>@<server>
+```
+
+```bash
+KUBECONFIG_FILE=./deploy/server.kubeconfig FRONTEND_BIND=0.0.0.0 docker compose --profile app up -d --build
+```
+
+- `deploy/server.kubeconfig` is the read-only kubeconfig from the server (git-ignored), with `server: https://<compose-gateway-ip>:16443` and `tls-server-name: kubernetes`. Never disable certificate checking.
+- The gateway is shown by `docker network inspect inframind_default`.
+- The token expires. Create a new one on the server with `make-readonly-kubeconfig.sh`, copy it over and set the two lines again.
+
 ## Tests and checks
 
 ```bash
@@ -884,7 +953,7 @@ npm run lint && npm run format:check && npm run build     # from frontend/
 - Settings are listed in `backend/.env.example` and README Section 10.
 - Never commit `.env` or kubeconfig files. The default SQLite file is `backend/inframind.sqlite`.
 - The development session has no GitHub login: the developer pushes from their own terminal.
-- Claude in Chrome has not been connected, so UI work is not seen by the assistant.
+- Claude in Chrome has not been connected. The UI can be screenshotted with the headless Edge installed on Windows: put the pages in iframes of the wanted width and use a slow image on the page so the shot waits for loading. Use a fresh `--user-data-dir` per run, and stop only the processes you started.
 
 ---
 
@@ -939,7 +1008,10 @@ npm run lint && npm run format:check && npm run build     # from frontend/
 | 23 | Read-only kubeconfig token expires | 24 h by default; cluster data then fails in Docker. | Run `make-readonly-kubeconfig.sh` again. |
 | 24 | Kubernetes files never applied | Validated with a client dry run only. | 9.1. |
 | 25 | Dev server run with sudo (11 Dec 2026) | Left root-owned files in `frontend/node_modules/.vite`; a second dev server could not start. | `sudo chown -R $USER frontend/node_modules`; run `npm run dev` without sudo. |
-| 26 | Claude in Chrome not connected | The assistant checks UI only through headless Chrome screenshots. | Sign in the extension, or review by hand. |
+| 26 | Claude in Chrome not connected | The assistant checks UI only through headless browser screenshots. | Sign in the extension, or review by hand. |
+| 27 | AWS keys written into example env files (14 Dec 2026) | Twice saved in a tracked `*.env.example`. The affected commits were removed before being pushed; GitHub push protection blocked one attempt. | Keep real values only in `push.env` / `server.env` (git-ignored). Rotating the keys is a sensible precaution. |
+| 28 | Gemini free tier limit | 100 embedding requests a minute; re-indexing many documents can fail with 429. | Wait a minute and run ingest again: finished files are skipped. |
+| 29 | Old Docker on the real server | 20.10.7 cannot be used for the stack without an upgrade, which would disturb live containers. | Use the SSH tunnel, or deploy to K3s. |
 
 ---
 
@@ -954,10 +1026,11 @@ npm run lint && npm run format:check && npm run build     # from frontend/
 | RAG: knowledge base, ingestion, retriever, search tool | Completed |
 | Runbook upload | Built, off by default; real indexing of an upload not tried |
 | Cluster selection | Built; one real cluster tested |
-| Web app | Built; full browser review pending |
-| Docker Compose | Built and run against Minikube |
+| Web app (shows "Kubrion") | Overview, Pods with live logs, chat, knowledge; phone layout; partial browser review |
+| Docker Compose | Run against Minikube and a real K3s cluster (read-only, through an SSH tunnel) |
+| AWS ECR deployment | Built; images pushed once; server stack not run |
 | Kubernetes deployment files | Built; not deployed |
-| Tests and CI | 69 offline tests; workflow added |
+| Tests and CI | 73 offline tests; workflow added |
 | Logging, readiness, metrics | Completed |
 | Login | Pending, from the host product |
 | Controlled cluster actions and guarded kubectl | Built, off by default; no per-user permissions; `kubectl` in the backend image since 14 Dec |
@@ -967,19 +1040,15 @@ npm run lint && npm run format:check && npm run build     # from frontend/
 
 # 14. Latest Session Update
 
-**Date:** 11 December 2026. Earlier sessions are summarised in Section 15.
+**Date:** 14 December 2026. Earlier sessions are summarised in Section 15.
 
-### Session 10: actions, logs and loading experience (written by Claude)
+### Session 11: real cluster, Pods page and Kubrion (written by Claude)
 
-Completed and merged into `main` (`528e075`, pushed):
-
-- Controlled actions with approval and audit; delete uploaded documents (4.29).
-- Guarded `kubectl` (4.30).
-- Pod logs tool; launch screen, skeletons and transitions (4.31).
-
-Decisions: build actions before login; permissions later; no open shell and no `exec` while there is no login.
-
-Turn actions on with `ACTIONS_ENABLED=true` and `KUBECTL_ENABLED=true` in `backend/.env`.
+- UI colours, signal-hub logo and chat indicators; `kubectl` in the backend image.
+- AWS ECR push and server scripts, and the separate deploy repository (4.32).
+- InfraMind run against a real K3s cluster, read-only, through an SSH tunnel (Section 10).
+- Pods page, live logs, Cards and Web views (4.33); name changed to Kubrion (4.34); phone layout (4.35).
+- The developer confirmed the screens work; phone use has not been tried on a device.
 
 Not done: see Section 9.
 
@@ -1028,6 +1097,10 @@ Not done: see Section 9.
 | 11 Dec 2026 | Controlled actions with approval; delete uploaded documents (4.29) | Done; browser review pending |
 | 11 Dec 2026 | Guarded `kubectl`; no open shell (4.30) | Done; not in the Docker image |
 | 11 Dec 2026 | Pod logs tool; smoother loading experience (4.31) | Done; merged and pushed |
+| 14 Dec 2026 | UI colours, logo, chat indicators; `kubectl` in the backend image | Done; pushed |
+| 14 Dec 2026 | AWS ECR deployment and deploy repository (4.32) | Built; server not run |
+| 14 Dec 2026 | Read-only run against a real K3s cluster through an SSH tunnel | Done |
+| 14 Dec 2026 | Pods page, live logs, dashboard views; renamed to Kubrion; phone layout (4.33–4.35) | Done; branch pushed, not merged |
 
 Add a new entry whenever a meaningful development milestone is completed.
 

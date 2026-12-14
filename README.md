@@ -7,6 +7,8 @@ InfraMind AI is an AI-powered Kubernetes operations and troubleshooting assistan
 - Multi-cluster: pick any context from your kubeconfig.
 - Grounded: answers cite the documents they use (`source > section`) and never present unavailable data as healthy.
 
+The web app and the assistant appear under the product name **Kubrion**; the repository, containers and settings keep the name InfraMind.
+
 > **InfraMind has no login yet.** Do not expose it to untrusted users. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 For the full design see [`docs/INFRA_MIND_ARCHITECTURE.md`](docs/INFRA_MIND_ARCHITECTURE.md). For current progress and next steps see [`docs/PROJECT_CONTINUITY.md`](docs/PROJECT_CONTINUITY.md).
@@ -72,6 +74,7 @@ infraMind-ai/
 ├── frontend/                        React web app
 │   └── src/                         api/, app/, components/, theme/, features/ (dashboard,
 │                                    chat, assistant, clusters, knowledge)
+├── deploy/aws/                      AWS ECR push and server scripts
 ├── deploy/kubernetes/               Kubernetes files (kustomize)
 ├── docs/                            Architecture, continuity and deployment documents
 ├── .github/workflows/ci.yml         Tests and builds
@@ -165,11 +168,12 @@ INFRAMIND_API_URL=http://<backend-ip>:8000 npm run dev
 
 Other scripts: `npm run build`, `npm run preview`, `npm run lint`, `npm run typecheck`, `npm run format`.
 
-The web app has three views:
+The web app has four views:
 
 - **Overview** (`/dashboard`): cluster health, node and namespace usage, pod phases, recent warning events and resource recommendations from the live cluster, with a namespace filter and auto refresh. Panels whose data cannot be loaded (for example metrics-server not running) say "unavailable" instead of showing zeros.
+- **Pods** (`/pods`): pods in each namespace, with live logs, a filter and logs from before a restart. The Overview also shows pods by namespace as cards or as a draggable web. Logs can hold secrets, so keep the app private.
 - **Knowledge** (`/knowledge`): the documents the assistant can cite, and upload when enabled.
-- **Conversations** (`/chat`): chat with the agent and manage conversations (search, rename, clear, delete). Answers stream in and list the tools used. The same chat is available on the other pages from the "Ask InfraMind" drawer (Ctrl/⌘+K).
+- **Conversations** (`/chat`): chat with the agent and manage conversations (search, rename, clear, delete). Answers stream in and list the tools used. The same chat is available on the other pages from the "Ask Kubrion" drawer (Ctrl/⌘+K).
 
 The backend, Qdrant and a cluster must be running for live data.
 
@@ -204,7 +208,7 @@ sed -i 's#server: https://127.0.0.1:[0-9]*#server: https://minikube:8443#' deplo
 docker compose -f compose.yaml -f compose.minikube.yaml --profile app up -d --build
 ```
 
-The web app is published on `127.0.0.1` only, because InfraMind has no login yet. `FRONTEND_BIND=0.0.0.0` exposes it to your network. `KUBECONFIG_FILE` selects a kubeconfig other than `deploy/kubeconfig`. Stop with `docker compose --profile app down` (data is kept).
+The web app is published on `127.0.0.1` only, because InfraMind has no login yet. `FRONTEND_BIND=0.0.0.0` exposes it to your network. `KUBECONFIG_FILE` selects a kubeconfig other than `deploy/kubeconfig`. `docker compose --profile app stop` stops the containers and `start` starts them again; `down` removes them (data is kept).
 
 ### Several clusters
 
@@ -247,6 +251,7 @@ The response contains a `session_id`. Send it with the next message to continue 
 | GET | `/api/v1/namespaces` | Namespaces |
 | GET | `/api/v1/pods?namespace=` | Pods |
 | GET | `/api/v1/pods/{namespace}/{pod_name}/logs` | Pod logs (`container`, `tail_lines`, `previous`) |
+| GET | `/api/v1/pods/{namespace}/{pod_name}/logs/stream` | Live pod logs as server-sent events (`lines`, then `end` or `error`) |
 | GET | `/api/v1/deployments?namespace=` | Deployments |
 | GET | `/api/v1/events?namespace=&event_type=` | Events |
 | GET | `/api/v1/services?namespace=` | Services |
