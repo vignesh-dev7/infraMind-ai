@@ -34,9 +34,14 @@ export function KpiStrip({ items }: { items: Kpi[] }) {
         <Box
           key={kpi.label}
           sx={{
-            px: 5,
+            px: { xs: 3.5, md: 5 },
             py: 4,
-            borderLeft: { md: index === 0 ? 0 : 1 },
+            borderLeft: { xs: index % 2, md: index === 0 ? 0 : 1 },
+            // An odd last figure takes the whole row on a phone.
+            gridColumn: {
+              xs: index === items.length - 1 && items.length % 2 ? '1 / -1' : 'auto',
+              md: 'auto',
+            },
             borderTop: { xs: index > 1 ? 1 : 0, md: 0 },
             borderColor: { xs: 'border.subtle', md: 'border.subtle' },
             minWidth: 0,

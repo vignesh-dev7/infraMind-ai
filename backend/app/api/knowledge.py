@@ -66,7 +66,7 @@ def upload_document(upload: Upload):
 
     source = f"{FOLDERS[upload.doc_type]}/{upload.filename}"
     if (RAGConfig.KNOWLEDGE_DIR / source).exists():
-        raise HTTPException(409, f"{source} is shipped with InfraMind. Use another name.")
+        raise HTTPException(409, f"{source} is shipped with Kubrion. Use another name.")
 
     # Check the front matter before keeping the file.
     with tempfile.TemporaryDirectory() as tmp:

@@ -1,4 +1,4 @@
-/** Response types for the InfraMind backend (mirrors backend/app). */
+/** Response types for the Kubrion backend (mirrors backend/app). */
 
 // ---- Cluster -------------------------------------------------------------
 
@@ -54,6 +54,12 @@ export interface PodList {
   total_pods: number;
   namespace_filter: string | null;
   pods: Pod[];
+}
+
+export interface PodLogs {
+  namespace: string;
+  pod_name: string;
+  logs: string;
 }
 
 export interface KubeEvent {

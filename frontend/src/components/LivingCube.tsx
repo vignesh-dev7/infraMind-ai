@@ -13,13 +13,20 @@ const FACES = [
   { d: 'M6.5 12.5l8.5 4.8V27l-8.5-5Z', shade: 0.45 },
 ];
 
-/** The assistant's cube: still beside an answer, faces lighting up in turn while busy. */
+/** The assistant's cube: in colour beside an answer, grey with faces lighting up while busy. */
 export function LivingCube({ size = 26, still = false }: { size?: number; still?: boolean }) {
   return (
     <Box
       component="svg"
       viewBox="5 5 22 23"
-      sx={{ width: size, height: size, flexShrink: 0, display: 'block', color: 'text.primary' }}
+      sx={{
+        width: size,
+        height: size,
+        flexShrink: 0,
+        display: 'block',
+        color: still ? 'primary.main' : 'text.secondary',
+        transition: (t) => t.transitions.create('color'),
+      }}
       aria-hidden
     >
       {FACES.map((face, index) => (

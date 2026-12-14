@@ -32,10 +32,18 @@ function UserBubble({ content }: { content: string }) {
   );
 }
 
-function AssistantTurn({ content, tools }: { content: string; tools: ToolUse[] }) {
+function AssistantTurn({
+  content,
+  tools,
+  busy,
+}: {
+  content: string;
+  tools: ToolUse[];
+  busy?: boolean;
+}) {
   return (
     <Box sx={{ display: 'flex', gap: 3, minWidth: 0 }}>
-      <LivingCube still />
+      <LivingCube still={!busy} />
       <Box sx={{ flex: 1, minWidth: 0 }}>
         {tools.length > 0 && <ToolsUsed tools={tools} />}
         <MarkdownMessage content={content} />
@@ -75,7 +83,7 @@ function Progress({ activity }: { activity: string }) {
 
 /** The answer as it arrives: the current tool, then the text. */
 export function LiveTurn({ answer }: { answer: LiveAnswer }) {
-  if (answer.text) return <AssistantTurn content={answer.text} tools={answer.tools} />;
+  if (answer.text) return <AssistantTurn content={answer.text} tools={answer.tools} busy />;
 
   const running = answer.tools.find((tool) => !tool.done);
   let activity = 'Thinking…';

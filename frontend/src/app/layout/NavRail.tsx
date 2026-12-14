@@ -1,10 +1,8 @@
 import ForumOutlined from '@mui/icons-material/ForumOutlined';
-import KeyboardDoubleArrowLeft from '@mui/icons-material/KeyboardDoubleArrowLeft';
-import KeyboardDoubleArrowRight from '@mui/icons-material/KeyboardDoubleArrowRight';
 import MenuBookOutlined from '@mui/icons-material/MenuBookOutlined';
 import SpaceDashboardOutlined from '@mui/icons-material/SpaceDashboardOutlined';
+import ViewInArOutlined from '@mui/icons-material/ViewInArOutlined';
 import Box from '@mui/material/Box';
-import IconButton from '@mui/material/IconButton';
 import List from '@mui/material/List';
 import ListItemButton from '@mui/material/ListItemButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
@@ -14,7 +12,9 @@ import Typography from '@mui/material/Typography';
 import type { ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 
+import { SidebarFooter } from '@/app/layout/SidebarFooter';
 import { paths } from '@/app/paths';
+import { APP_VERSION } from '@/app/version';
 import { BrandMark } from '@/components/BrandMark';
 import { layout } from '@/theme';
 
@@ -27,7 +27,10 @@ interface NavItem {
 const sections: { label: string; items: NavItem[] }[] = [
   {
     label: 'Monitor',
-    items: [{ label: 'Overview', to: paths.dashboard, icon: <SpaceDashboardOutlined /> }],
+    items: [
+      { label: 'Overview', to: paths.dashboard, icon: <SpaceDashboardOutlined /> },
+      { label: 'Pods', to: paths.pods, icon: <ViewInArOutlined /> },
+    ],
   },
   {
     label: 'Assist',
@@ -41,9 +44,11 @@ const sections: { label: string; items: NavItem[] }[] = [
 interface NavRailProps {
   collapsed: boolean;
   onToggle: () => void;
+  /** Inside the phone menu: always shown, and `onToggle` closes it. */
+  mobile?: boolean;
 }
 
-export function NavRail({ collapsed, onToggle }: NavRailProps) {
+export function NavRail({ collapsed, onToggle, mobile }: NavRailProps) {
   const { pathname } = useLocation();
   const width = collapsed ? layout.navWidthCollapsed : layout.navWidth;
 
@@ -54,7 +59,8 @@ export function NavRail({ collapsed, onToggle }: NavRailProps) {
       sx={{
         width,
         flexShrink: 0,
-        display: { xs: 'none', md: 'flex' },
+        height: mobile ? '100%' : undefined,
+        display: mobile ? 'flex' : { xs: 'none', md: 'flex' },
         flexDirection: 'column',
         bgcolor: 'background.paper',
         borderRight: 1,
@@ -64,30 +70,44 @@ export function NavRail({ collapsed, onToggle }: NavRailProps) {
         overflow: 'hidden',
       }}
     >
-      <Box
-        sx={{
-          height: layout.topBarHeight,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 2.5,
-          px: collapsed ? 4.5 : 4,
-          borderBottom: 1,
-          borderColor: 'border.subtle',
-          flexShrink: 0,
-        }}
-      >
-        <BrandMark size={24} />
-        {!collapsed && (
-          <Box sx={{ minWidth: 0 }}>
-            <Typography variant="h5" sx={{ lineHeight: 1.2 }} noWrap>
-              InfraMind
-            </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.2 }} noWrap>
-              Kubernetes operations
-            </Typography>
-          </Box>
-        )}
-      </Box>
+      <Tooltip title="Kubernetes operations" placement="bottom-start">
+        <Box
+          tabIndex={0}
+          aria-label={`Kubrion version ${APP_VERSION}, Kubernetes operations`}
+          sx={{
+            height: layout.topBarHeight,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 2.5,
+            px: collapsed ? 4.5 : 4,
+            borderBottom: 1,
+            borderColor: 'border.subtle',
+            flexShrink: 0,
+          }}
+        >
+          <BrandMark size={24} />
+          {!collapsed && (
+            <Box sx={{ minWidth: 0 }}>
+              <Typography
+                variant="h4"
+                component="div"
+                sx={{ fontWeight: 700, lineHeight: 1.2 }}
+                noWrap
+              >
+                Kubrion
+              </Typography>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                component="div"
+                sx={{ fontSize: '0.6875rem', lineHeight: 1.3 }}
+              >
+                v{APP_VERSION}
+              </Typography>
+            </Box>
+          )}
+        </Box>
+      </Tooltip>
 
       <Box sx={{ flex: 1, overflowY: 'auto', px: 2, py: 3 }}>
         {sections.map((section) => (
@@ -108,6 +128,7 @@ export function NavRail({ collapsed, onToggle }: NavRailProps) {
                   <ListItemButton
                     component={NavLink}
                     to={item.to}
+                    onClick={mobile ? onToggle : undefined}
                     selected={selected}
                     sx={{
                       height: 34,
@@ -140,35 +161,7 @@ export function NavRail({ collapsed, onToggle }: NavRailProps) {
         ))}
       </Box>
 
-      <Box
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: collapsed ? 'center' : 'space-between',
-          px: collapsed ? 0 : 4,
-          py: 2.5,
-          borderTop: 1,
-          borderColor: 'border.subtle',
-        }}
-      >
-        {!collapsed && (
-          <Typography variant="caption" color="text.secondary">
-            v0.1.0
-          </Typography>
-        )}
-        <Tooltip title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} placement="right">
-          <IconButton
-            onClick={onToggle}
-            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          >
-            {collapsed ? (
-              <KeyboardDoubleArrowRight fontSize="small" />
-            ) : (
-              <KeyboardDoubleArrowLeft fontSize="small" />
-            )}
-          </IconButton>
-        </Tooltip>
-      </Box>
+      <SidebarFooter collapsed={collapsed} onToggle={onToggle} />
     </Box>
   );
 }

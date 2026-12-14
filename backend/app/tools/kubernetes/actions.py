@@ -201,7 +201,7 @@ def execute_action(tool_name: str, args: dict) -> str:
 def describe_failure(exc: Exception) -> str:
     if isinstance(exc, ApiException) and exc.status == 403:
         return (
-            "Kubernetes RBAC does not allow InfraMind to make this change "
+            "Kubernetes RBAC does not allow Kubrion to make this change "
             "(see inframind-operator-rbac.yaml)."
         )
     return str(exc)

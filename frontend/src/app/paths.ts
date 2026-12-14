@@ -1,5 +1,6 @@
 export const paths = {
   dashboard: '/dashboard',
+  pods: '/pods',
   chat: '/chat',
   knowledge: '/knowledge',
   chatSession: (sessionId: string) => `/chat/${encodeURIComponent(sessionId)}`,

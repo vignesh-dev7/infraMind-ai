@@ -1,5 +1,8 @@
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Response
+import asyncio
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import StreamingResponse
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 
 from app.tools.kubernetes.cluster import get_cluster_health
@@ -9,6 +12,7 @@ from app.tools.kubernetes.pods import get_pods, get_pod_logs
 from app.tools.kubernetes.deployments import get_deployments
 from app.tools.kubernetes.events import get_events
 from app.tools.kubernetes.services import get_services
+from app.tools.kubernetes.log_stream import TooManyStreams, log_events, open_log_stream
 from app.tools.kubernetes.errors import classify_tool_error
 from app.tools.kubernetes.connection import (
     UnknownClusterError,
@@ -221,6 +225,32 @@ def pod_logs(
         )
     except Exception as exc:
         raise api_error(exc, "Unable to retrieve pod logs")
+
+@app.get("/api/v1/pods/{namespace}/{pod_name}/logs/stream")
+async def pod_log_stream(
+    request: Request,
+    namespace: str,
+    pod_name: str,
+    container: str = None,
+    tail_lines: int = Query(default=200, ge=1, le=2000),
+):
+    """Follow a pod's log as server-sent events: `lines`, then `end` or `error`."""
+    try:
+        stream = await asyncio.to_thread(
+            open_log_stream, namespace, pod_name, container, tail_lines
+        )
+    except TooManyStreams:
+        raise HTTPException(429, "Too many log views are open. Close one and try again.")
+    except Exception as exc:
+        raise api_error(exc, "Unable to stream pod logs")
+
+    return StreamingResponse(
+        log_events(stream, request.is_disconnected),
+        media_type="text/event-stream",
+        # X-Accel-Buffering stops nginx from holding the lines back.
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
 
 @app.get("/api/v1/services")
 def list_services(namespace: str = None):

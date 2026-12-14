@@ -8,6 +8,7 @@ import { DashboardToolbar } from '@/features/dashboard/components/DashboardToolb
 import { KpiStrip, type Kpi } from '@/features/dashboard/components/KpiStrip';
 import { NamespaceUsageChart } from '@/features/dashboard/components/NamespaceUsageChart';
 import { NodeUsageChart } from '@/features/dashboard/components/NodeUsageChart';
+import { PodsByNamespace } from '@/features/dashboard/components/PodsByNamespace';
 import { PodPhaseChart } from '@/features/dashboard/components/PodPhaseChart';
 import {
   BarsSkeleton,
@@ -232,6 +233,7 @@ function Dashboard() {
           '& > :nth-of-type(2)': enter(1),
           '& > :nth-of-type(3)': enter(2),
           '& > :nth-of-type(4)': enter(3),
+          '& > :nth-of-type(5)': enter(4),
         }}
       >
         <KpiStrip
@@ -263,6 +265,15 @@ function Dashboard() {
             })}
           />
         </Box>
+
+        <PodsByNamespace
+          pods={pods ?? []}
+          state={panelState(q.pods, {
+            title: 'Pods unavailable',
+            height: 160,
+            skeleton: <RowsSkeleton />,
+          })}
+        />
 
         <NamespaceUsageChart
           namespaces={namespaceUsage}

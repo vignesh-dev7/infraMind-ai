@@ -36,7 +36,12 @@ export function PageHeader({ title, description, meta, actions }: PageHeaderProp
         )}
       </Box>
       {actions && (
-        <Stack direction="row" spacing={2} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+        <Stack
+          direction="row"
+          spacing={2}
+          useFlexGap
+          sx={{ alignItems: 'center', flexWrap: 'wrap', width: { xs: '100%', sm: 'auto' } }}
+        >
           {actions}
         </Stack>
       )}

@@ -220,7 +220,7 @@ def parse_command(command: str, manifest: str | None, protected: set[str]) -> di
 def _kubectl(argv: list[str], stdin: str | None = None, ok: tuple[int, ...] = (0,)) -> str:
     binary = shutil.which("kubectl")
     if not binary:
-        raise CommandRefused("kubectl is not installed where InfraMind runs.")
+        raise CommandRefused("kubectl is not installed where Kubrion runs.")
     cluster = active_cluster()
     context = [] if cluster == IN_CLUSTER else [f"--context={cluster}"]
     env = {k: v for k, v in os.environ.items() if not PRIVATE_ENV.search(k)}

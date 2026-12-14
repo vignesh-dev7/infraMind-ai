@@ -33,7 +33,7 @@ export function DashboardToolbar(props: DashboardToolbarProps) {
         value={props.namespace}
         onChange={(e) => props.onNamespaceChange(e.target.value)}
         aria-label="Namespace"
-        sx={{ minWidth: 168 }}
+        sx={{ minWidth: { sm: 168 }, flex: { xs: '1 1 140px', sm: '0 0 auto' } }}
       >
         <MenuItem value={ALL_NAMESPACES}>All namespaces</MenuItem>
         <Divider />
@@ -50,7 +50,7 @@ export function DashboardToolbar(props: DashboardToolbarProps) {
         renderValue={(v) =>
           `Auto refresh: ${refreshOptions.find((o) => o.value === v)?.label ?? 'Off'}`
         }
-        sx={{ minWidth: 148 }}
+        sx={{ minWidth: { sm: 148 }, flex: { xs: '1 1 140px', sm: '0 0 auto' } }}
       >
         {refreshOptions.map((o) => (
           <MenuItem key={o.value} value={o.value}>

@@ -12,6 +12,7 @@ import type {
   NamespaceMetrics,
   NodeMetrics,
   PodList,
+  PodLogs,
   RecommendationList,
 } from '@/api/types';
 
@@ -29,6 +30,19 @@ export const clusterApi = {
     apiGet<NamespaceList>('/namespaces', { cluster }, signal),
   pods: (cluster: Cluster, namespace: Ns, signal?: AbortSignal) =>
     apiGet<PodList>('/pods', { cluster, namespace }, signal),
+  podLogs: (
+    cluster: Cluster,
+    namespace: string,
+    pod: string,
+    container: string,
+    previous: boolean,
+    signal?: AbortSignal,
+  ) =>
+    apiGet<PodLogs>(
+      `/pods/${encodeURIComponent(namespace)}/${encodeURIComponent(pod)}/logs`,
+      { cluster, container, previous, tail_lines: 500 },
+      signal,
+    ),
   warningEvents: (cluster: Cluster, namespace: Ns, signal?: AbortSignal) =>
     apiGet<EventList>('/events', { cluster, namespace, event_type: 'Warning' }, signal),
   nodeMetrics: (cluster: Cluster, signal?: AbortSignal) =>

@@ -44,8 +44,8 @@ function AssistantIntro({ onPick }: { onPick: (question: string) => void }) {
         Ask about your cluster
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 6 }}>
-        InfraMind reads live cluster state, checks events and metrics, and explains causes using
-        your internal runbooks. It never changes the cluster.
+        Kubrion reads live cluster state, checks events and metrics, and explains causes using your
+        internal runbooks. It never changes the cluster.
       </Typography>
 
       <Typography variant="label" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
@@ -175,7 +175,7 @@ export function AssistantDrawer() {
   return (
     <Box
       component="aside"
-      aria-label="InfraMind assistant"
+      aria-label="Kubrion assistant"
       aria-hidden={!open}
       sx={{
         position: 'relative',

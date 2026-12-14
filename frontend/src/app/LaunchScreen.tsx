@@ -1,7 +1,7 @@
 /** Same screen as in index.html, kept up while the first page's code loads. */
 export function LaunchScreen() {
   return (
-    <div className="boot" role="status" aria-label="Loading InfraMind">
+    <div className="boot" role="status" aria-label="Loading Kubrion">
       <svg className="boot-mark" viewBox="0 0 32 32" aria-hidden="true">
         <rect className="boot-tile" width="32" height="32" rx="7" />
         <path className="boot-spoke" d="M16 17.5V7.9M16 17.5l7.6 4.9M16 17.5l-7.6 4.9" />
@@ -13,7 +13,7 @@ export function LaunchScreen() {
         <circle className="boot-packet" cx="26" cy="24" r="1.7" />
         <circle className="boot-packet" cx="6" cy="24" r="1.7" />
       </svg>
-      <div>InfraMind</div>
+      <div>Kubrion</div>
       <div className="boot-bar" />
     </div>
   );

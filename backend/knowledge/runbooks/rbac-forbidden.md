@@ -52,12 +52,12 @@ RBAC forbidden errors are resolved by granting the smallest permission that the 
 - **Wrong ServiceAccount:** set `serviceAccountName` in the pod spec.
 - **Subresources:** add `pods/log` or the `metrics.k8s.io` resources.
 
-For a read-only tool such as InfraMind, the built-in `view` ClusterRole plus read access to nodes and `metrics.k8s.io` is usually enough. Never grant `cluster-admin` just to make an error go away.
+For a read-only tool such as Kubrion, the built-in `view` ClusterRole plus read access to nodes and `metrics.k8s.io` is usually enough. Never grant `cluster-admin` just to make an error go away.
 
 ## Prevention
 
 RBAC errors can be prevented by defining permissions together with the workload that needs them. Ship each application's ServiceAccount, Role and RoleBinding in the same chart or manifest as its Deployment. Follow least privilege: list exact verbs and resources instead of wildcards, and use namespaced Roles unless cluster-wide access is really needed. Test permissions after installation with `kubectl auth can-i` and the `--as` option. Give each application its own ServiceAccount instead of sharing `default`. Review ClusterRoleBindings regularly, and remove unused ones. Keep a short document of which roles each team and tool needs, so new namespaces get the right bindings from the start.
 
-## How InfraMind helps
+## How Kubrion helps
 
-InfraMind AI runs with its own Kubernetes identity, so RBAC limits apply to its tools as well. If that identity cannot list pods, nodes, events or metrics in a namespace, the related tool fails, and InfraMind should report an `authorization_denied` error instead of claiming there are no resources. `cluster_health_tool` and `nodes_tool` need cluster-wide read access to nodes. `pods_tool`, `deployments_tool` and `events_tool` need list access in each namespace being checked. The metrics tools need read access to `metrics.k8s.io`. InfraMind cannot change roles or bindings. It can only report what it was denied, and an operator must decide whether to grant the access.
+Kubrion runs with its own Kubernetes identity, so RBAC limits apply to its tools as well. If that identity cannot list pods, nodes, events or metrics in a namespace, the related tool fails, and Kubrion should report an `authorization_denied` error instead of claiming there are no resources. `cluster_health_tool` and `nodes_tool` need cluster-wide read access to nodes. `pods_tool`, `deployments_tool` and `events_tool` need list access in each namespace being checked. The metrics tools need read access to `metrics.k8s.io`. Kubrion cannot change roles or bindings. It can only report what it was denied, and an operator must decide whether to grant the access.

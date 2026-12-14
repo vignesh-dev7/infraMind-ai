@@ -20,11 +20,36 @@ TAG="${TAG:-latest}"
 [ -n "${AWS_ACCESS_KEY_ID:-}" ] || unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
 
 echo "== Tools"
-if ! docker compose version >/dev/null 2>&1; then
+# An existing Docker is never replaced or upgraded: that could stop the
+# containers already running on this server.
+if ! command -v docker >/dev/null 2>&1; then
   apt-get update
   apt-get install -y docker.io docker-compose-v2
 fi
+version=$(docker version --format '{{.Server.Version}}' 2>/dev/null) || {
+  echo "Docker is installed but not running: sudo systemctl start docker" >&2
+  exit 1
+}
+min=20.10.10 # older versions cannot run current Debian-based images reliably
+if [ "$(printf '%s\n' "$min" "$version" | sort -V | head -n1)" != "$min" ]; then
+  echo "Docker $version is too old (InfraMind needs $min or later). Nothing was changed." >&2
+  exit 1
+fi
+if ! docker compose version >/dev/null 2>&1; then
+  # Add only the Compose plugin, from wherever this Docker came from.
+  apt-get update
+  if apt-cache policy docker-compose-plugin | grep -q 'Candidate: [0-9]'; then
+    plugin=docker-compose-plugin
+  elif dpkg -s docker.io >/dev/null 2>&1; then
+    plugin=docker-compose-v2
+  else
+    echo "Docker has no Compose v2 plugin and apt offers none. Install it, then run again." >&2
+    exit 1
+  fi
+  apt-get install -y --no-install-recommends --no-upgrade "$plugin"
+fi
 if ! command -v aws >/dev/null 2>&1; then
+  apt-get update
   apt-get install -y curl unzip
   tmp=$(mktemp -d)
   curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-$(uname -m).zip" -o "$tmp/awscli.zip"

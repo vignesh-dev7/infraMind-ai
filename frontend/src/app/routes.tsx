@@ -27,6 +27,11 @@ export const router = createBrowserRouter([
         handle: { title: 'Overview' } satisfies RouteHandle,
       },
       {
+        path: paths.pods,
+        lazy: () => import('@/features/pods/PodsPage').then((m) => ({ Component: m.PodsPage })),
+        handle: { title: 'Pods' } satisfies RouteHandle,
+      },
+      {
         path: paths.chat,
         lazy: loadChatPage,
         handle: { title: 'Conversations' } satisfies RouteHandle,

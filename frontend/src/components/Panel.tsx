@@ -21,6 +21,7 @@ export function Panel({ title, description, actions, children, flush, minHeight 
       <Box
         sx={{
           display: 'flex',
+          flexWrap: 'wrap',
           alignItems: 'flex-start',
           justifyContent: 'space-between',
           gap: 3,
@@ -40,7 +41,12 @@ export function Panel({ title, description, actions, children, flush, minHeight 
           )}
         </Box>
         {actions && (
-          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mt: -1, mr: -1.5 }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            sx={{ alignItems: 'center', flexWrap: 'wrap', mt: -1, mr: -1.5 }}
+          >
             {actions}
           </Stack>
         )}

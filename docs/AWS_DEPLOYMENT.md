@@ -70,7 +70,9 @@ bash deploy/aws/deploy.sh USER@SERVER
 The script copies the files to `~/inframind` on the server and runs
 `server-setup.sh` there, which:
 
-1. installs Docker, Compose and the AWS CLI if missing;
+1. installs Docker only if there is none, adds the Compose plugin and the AWS CLI
+   if missing, and never replaces an existing Docker (it stops if that Docker is
+   older than 20.10.10);
 2. creates a read-only Kubernetes service account and its kubeconfig;
 3. writes the app settings (AWS keys are not passed to the containers);
 4. pulls the images and starts InfraMind.

@@ -14,7 +14,7 @@ export function AssistantLauncher() {
     <Grow in={!open} unmountOnExit>
       <ButtonBase
         onClick={openAssistant}
-        aria-label="Open InfraMind assistant"
+        aria-label="Open Kubrion assistant"
         sx={(theme) => ({
           position: 'fixed',
           right: 24,
@@ -40,7 +40,7 @@ export function AssistantLauncher() {
       >
         <ChatBubbleOutlineRounded sx={{ fontSize: 18 }} />
         <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-          Ask InfraMind
+          Ask Kubrion
         </Typography>
       </ButtonBase>
     </Grow>

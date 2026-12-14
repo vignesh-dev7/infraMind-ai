@@ -1,5 +1,6 @@
 import DarkModeOutlined from '@mui/icons-material/DarkModeOutlined';
 import LightModeOutlined from '@mui/icons-material/LightModeOutlined';
+import MenuRounded from '@mui/icons-material/MenuRounded';
 import SearchRounded from '@mui/icons-material/SearchRounded';
 import Box from '@mui/material/Box';
 import ButtonBase from '@mui/material/ButtonBase';
@@ -23,10 +24,10 @@ function usePageTitle(): string {
   const matches = useMatches();
   const handle = [...matches].reverse().find((m) => (m.handle as RouteHandle | undefined)?.title)
     ?.handle as RouteHandle | undefined;
-  return handle?.title ?? 'InfraMind';
+  return handle?.title ?? 'Kubrion';
 }
 
-export function TopBar() {
+export function TopBar({ onMenu }: { onMenu: () => void }) {
   const title = usePageTitle();
   const { mode, toggleMode } = useColorMode();
   const assistant = useAssistant();
@@ -47,10 +48,17 @@ export function TopBar() {
         bgcolor: 'background.default',
       }}
     >
+      <IconButton
+        onClick={onMenu}
+        aria-label="Open menu"
+        sx={{ display: { md: 'none' }, ml: -1.5 }}
+      >
+        <MenuRounded fontSize="small" />
+      </IconButton>
       <Box sx={{ display: { xs: 'flex', md: 'none' } }}>
         <BrandMark size={22} />
       </Box>
-      <Typography variant="h5" component="div" sx={{ flexShrink: 0 }}>
+      <Typography variant="h5" component="div" noWrap sx={{ minWidth: 0 }}>
         {title}
       </Typography>
 
@@ -61,7 +69,7 @@ export function TopBar() {
       {!onChatPage && (
         <ButtonBase
           onClick={() => assistant.openAssistant()}
-          aria-label="Ask InfraMind"
+          aria-label="Ask Kubrion"
           sx={{
             display: { xs: 'none', sm: 'flex' },
             alignItems: 'center',
@@ -82,7 +90,7 @@ export function TopBar() {
         >
           <SearchRounded sx={{ fontSize: 16 }} />
           <Typography variant="body2" sx={{ flex: 1, textAlign: 'left' }}>
-            Ask InfraMind…
+            Ask Kubrion…
           </Typography>
           <Kbd>{isMac ? '⌘' : 'Ctrl'}</Kbd>
           <Kbd>K</Kbd>

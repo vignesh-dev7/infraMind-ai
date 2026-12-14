@@ -2,7 +2,7 @@ import Box from '@mui/material/Box';
 
 import { brandMark } from '@/theme/tokens';
 
-/** InfraMind mark, a signal hub: cluster signals (outer nodes) flowing into one mind. */
+/** Kubrion mark, a signal hub: cluster signals (outer nodes) flowing into one mind. */
 export function BrandMark({ size = 24 }: { size?: number }) {
   return (
     <Box

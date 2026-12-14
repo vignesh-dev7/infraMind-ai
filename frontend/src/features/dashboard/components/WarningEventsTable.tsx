@@ -97,7 +97,7 @@ export function WarningEventsTable({
       sortable: false,
       disableColumnMenu: true,
       renderCell: ({ row }) => (
-        <Tooltip title="Investigate with InfraMind">
+        <Tooltip title="Investigate with Kubrion">
           <IconButton
             className="row-action"
             aria-label={`Investigate ${row.reason} on ${row.object}`}

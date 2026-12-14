@@ -1,5 +1,5 @@
 /**
- * Thin fetch wrapper for the InfraMind backend. All requests use the relative
+ * Thin fetch wrapper for the Kubrion backend. All requests use the relative
  * /api path: Vite forwards it in development, nginx in containers.
  */
 
@@ -26,7 +26,7 @@ export class ApiError extends Error {
 
   /** Short message suitable for showing to the user. */
   get userMessage(): string {
-    if (this.status === 0) return 'The InfraMind backend could not be reached.';
+    if (this.status === 0) return 'The Kubrion backend could not be reached.';
     if (this.status === 503) return this.detail ?? 'A required service is temporarily unavailable.';
     return this.detail ?? this.message;
   }
